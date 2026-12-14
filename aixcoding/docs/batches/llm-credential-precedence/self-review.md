@@ -1,0 +1,49 @@
+# 自评审记录：自定义模型凭据的内网网关优先级（llm-credential-precedence）
+
+<!--
+签认规则（R10 · 记录档）：责任人本人编辑本头部（状态→已确认、填日期，确认意见可选），AI 不得代填。
+签认一次后，后续追加评审记录不触发重签。
+双 AI 规则：评审 AI 必须与主力开发 AI 不同（不同工具或不同模型），如实记录标识。
+完整操作见 SELF-REVIEW-HOWTO.md。
+-->
+
+- 责任人：施利利
+- 状态：草案
+- 确认日期：
+- 确认意见：（可选）
+- 开发 AI：WorkBuddy 主会话（CodeBuddy 驱动，2026-12-14）
+- 评审 AI：独立只读评审子代理（general-purpose，与主力开发会话隔离，2026-12-14）
+
+> 头部签认留白说明：按 R10，状态「已确认」与确认日期只能由责任人本人填写。本文件正文的评审证据已完整，待责任人测试后签认即可让 `check_docs --closure` 转绿。
+
+## 2026-12-14 评审结论：无技术 blocker
+
+- 轮次：1 轮（独立只读评审：无 blocker + 4 minor → 采纳其中 2 项 minor 修复并复验）。
+- 方案与实现评估：签认的路线 A（HTTP 拦截层、零上游改动）与实现一致——凭据优先级翻转、`未登录 BYOK` 阻断、fail-open 降级、SDK 家族错误避免重试四项目标均有代码与行为锚定；纯字符串拒绝文案符合责任人裁决（避免触发 i18n catalog 刷新）；design §3.3/§5 的两处措辞已按裁决与工具实际行为修正并留痕。
+- 验证摘要：目标测试 **33 passed**；完整定制套件 **1770 passed / 6 failed（环境缺 `sha256sum`，与改动无关）/ 49 skipped**；Ruff/Format 通过；Ty 三平台通过；`check_r2_diff` OK；`gen_customizations --strict` OK。详见 `verification.md`。
+
+### 采纳并修复的 minor
+
+1. **三源全失败时无日志（可观测性缺口）**：`_internal_hosts()` 三个内网主机源全部失败时静默返回空集，而 design §3.1 要求判定失败记 detail。修复：每个失败源记一条 detail（配置正常时不触发，避免刷屏）；补行为锚定测试（恢复真实 `_internal_hosts`、monkeypatch 三个来源抛错、断言 detail 日志）。
+2. **三个真实主机源零覆盖**：原测试用 monkeypatch 打桩 `_internal_hosts`，三个接入点（tier/catalog/update）未被真正调用验证。修复：新增不 mock 被测符号的行为锚定用例——恢复真实 `_internal_hosts`，分别 monkeypatch 三个来源函数返回特定 URL，断言三个 host 均被识别为内网。
+
+### 未修 minor（责任人拍板不修）
+
+1. **缓存主机集**（性能）：`_internal_hosts()` 每次判定重算三个源。属请求热路径，但三源均为本地内存/配置读取、成本极低；引入缓存需处理失效与并发，违反 R5 最小变更，**不修**。
+2. **测试全局状态泄漏疑点**：评审指出 `test_hook_policy_handler_cannot_contain_the_refusal` 中的 `set_http_policy(NoopPolicy())` 未显式复位。经查 `conftest.py` 的 `clean_http_interception` autouse fixture 在每个测试前后均 `set_http_policy(None)`，不存在跨测试泄漏，**不改代码**。
+
+### 关键设计陷阱的规避（评审 T3 核查）
+
+- **拒绝异常被吞**：`apply_credential_policy` 的判定阶段在 `suppress(Exception)` 内（fail-open），但拒绝动作 `raise_credential_block` 在抑制块**之外**——初版曾把拒绝放进抑制块导致未登录 BYOK 被静默放行，已自查发现并修正；hook 侧调用置于 `_handle_request` 的 try/except 之外，行为锚定测试断言请求零次到达 transport。
+- **空 host 降级方向**：初版把空/非法 URL 判为内网（误拦），已修正为「非内网→放行」。
+- **token 裸值**：`Authorization: Bearer xxx` 剥离前缀后写入 `token` 头，不带 `Bearer`（design §0.12 / `queue_cancel.py:344-348` 同形先例）。
+- **SDK 家族错误**：`raise_credential_block` 复用 `_sdk_block_type(provider)` 抛 openai/anthropic 家族错误，避免被 SDK 当网络错误重试。
+
+### 独立评审执行的核查
+
+评审子代理以只读方式 deep read 5 个改动文件、读 `DIRECTORY.md` §3 判断 service→kernel 依赖方向、跑目标测试，并按 T1 方向 / T2 权衡 / T3 实现深读 / T4 风险四框架产出结论：**无 blocker**。4 项 minor 见上（2 项已修、2 项说明不修）。
+
+### 未修项
+
+- 无技术 blocker。
+- `check_docs --closure` 的最后一步（`self-review.md` 状态→已确认、填日期）按 R10 只能由责任人本人完成；AI 未代填。两件必需文件均已补齐，签认后 closure 转绿。

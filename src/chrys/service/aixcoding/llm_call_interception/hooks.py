@@ -25,6 +25,10 @@ _DOCUMENT_LEADING_BYTES = b"{[<"
 def build_http_hooks(*, provider: str, model: str) -> dict[str, list[Any]]:
     async def request_hook(request: httpx.Request) -> None:
         await _handle_request(request, provider=provider, model=model)
+        # AIxCoding request-hook-credential: custom api_key wins the internal gateway token header
+        from .credential_policy import apply_credential_policy
+
+        apply_credential_policy(request, provider=provider)
         stamp_client_headers(request)
 
     async def response_hook(response: httpx.Response) -> None:
