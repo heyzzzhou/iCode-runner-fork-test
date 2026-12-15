@@ -522,7 +522,8 @@ def _reading_node(exc: BaseException) -> BaseException:
     ``gateway_status.gateway_node`` picks it: the first explicit node whose body
     names a gateway code — the node ``translate_gateway_failure`` translates — or
     *exc* itself when the chain names none, which keeps a non-gateway failure
-    reading exactly what it read before.
+    reading what it read before (except that ``_exception_summary`` now accepts
+    only a non-bool integer as ``status_code``).
     """
     node = gateway_node(exc)
     return exc if node is None else node

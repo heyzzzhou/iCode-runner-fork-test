@@ -450,7 +450,7 @@ All checks passed**；文档校验 **OK**（37 ADR / 61 design / 60 self-review�
 | minor-3：早期停止（节点自带 HTTP 状态不下钻）未被钉住 | 已记录 + 钉住 | 新增 T32；`design.md` §12.6 与 `error-pipeline.md` §8.2 记为已知边界 |
 | minor-4：`_exception_summary` 混合来源 | 已注明 | `error-pipeline.md` §8.2 写明仅影响 detail 卷 |
 | minor-5：`_code_of` 对 `err_code` 接受任意非空串，链扫描扩大可达面 | 既有规则，未新增 | 记入 §8.2；是否补门槛用例待责任人裁决 |
-| minor-6："未包装零变化"的边界 | 已写明 | `requirements.md` §8.1.2 / §8.2.3：链上无网关节点时读顶层，与改动前逐字一致 |
+| minor-6："未包装零变化"的边界 | 已写明（PR #183 finding-2 再校准） | `requirements.md` §8.1.2 / §8.2.3：链上无网关节点时读顶层，与改动前一致；唯一收紧是 `_exception_summary` 的 `status_code` 只接受非 bool 整数 |
 | minor-7：文档统计与引用过期（137+/16-、289 passed、T 区间、`attach` 参数顺序、§8.2.3 映射） | 已更正 | 本节与相关文档已按最终快照更新 |
 | minor-8：工作区未跟踪文件（`mock_gateway.py`、`NUL`、`.workbuddy/`、`.codebuddy/`、`aixcoding/docs/pr/`、两份草稿） | 待清理 | 提交前必须排除，不得入提交 |
 
@@ -512,6 +512,31 @@ ty **三平台 All checks passed**；`check_docs.py` **OK**（37 ADR / 61 design
 - 修订：R2-1（`design.md` §12.2 / `error-pipeline.md` §8.1 / `self-review.md`："三处同源"改为"流内识别与排队帧
   共用 `gateway_node`，`attach` 保持既有口径"）；R2-2（本节"草案待签认 / 538 insertions"与 `requirements.md` §8
   标题过期，已更正）。
+
+### 9. PR #183 独立评审裁决与处置（2026-12-15）
+
+- 裁决：**Approve**，代码 0 blocker / 0 major；硬标准全通过（上游接触面 0、`check_r2_diff` OK、
+  T1–T4 复核无更优方案、证据全部复跑一致）。
+- 评审人在干净工作区补得本会话一直缺失的证据：`gen_customizations.py --strict` → **OK**
+  （161 行 / 248 marker / 0 error / 0 warning）；`tests/architecture -k "layer or tier"` → 228 passed。
+  据此 `plan.md` 两项待办已勾选。
+- 合并前 minor（已处置）：
+  1. **minor-A**：PR #183 描述仍停留在第一个提交（只有 `attach.py` + 135 passed），需按三次提交补全——
+     本节给出可直接粘贴的完整描述文本，待责任人授权后更新 PR 描述。
+  2. **minor-B**：`plan.md` 清理未跟踪文件、干净工作区对账两项已勾选；"裁决待办处理方案"一节的
+     粘贴文本已删除、状态改为"已裁决并闭环"。
+- 候选 finding（均不阻断，已留档/修订）：
+  1. **finding-1**（`gateway_node` 只认 body 码，contract B 仅响应头带码且被包装时 `_reading_node` 回落顶层、
+     三个字段全 `None`）：已作为"选择盲区（当前生产接线不可达）"写入 `design.md` §12.6 与
+     `error-pipeline.md` §8.2；备选修复（回落到第一个带 body 的显式节点）未采纳。
+  2. **finding-2**（"逐字一致"过宽：`_exception_summary.status_code` 由原样透传收紧为非 bool 整数）：
+     `requirements.md` §8 引言、`design.md` §12.2、`queue_frames.py::_reading_node` docstring 与本节
+     minor-6 行均已校准。
+  3. **finding-3**（响应头与 body 码冲突时 `attach` 头优先、`translate` body 优先，carrier 可不同）：
+     作为既有行为写入 `error-pipeline.md` §8.2，本批次不修。
+  4. **finding-4**（`terminal_queue_rejection` 独立路径在包装下改动前后都读不到）：`test-plan.md` 覆盖矩阵
+     后加注，仅记录。
+- 治理观察：R10 顺序偏差（先提交后签认）已由三份文档如实记录，评审裁决不阻断。
 
 
 

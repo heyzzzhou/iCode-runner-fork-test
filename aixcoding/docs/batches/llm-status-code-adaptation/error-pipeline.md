@@ -663,6 +663,12 @@ uv run python scripts/chrys_test.py --smart
 - **诊断混合来源**：`_exception_summary` 的 `type` 仍是外层类名，而 `status_code` / `code` / `message` / `body`
   取读取节点，仅影响 detail 卷日志。
 - **门槛可达面**：`_code_of` 对 `err_code` 接受任意非空串是既有规则；链扫描把该规则的可达面扩大到内层节点，未新增规则。
+- **选择盲区（PR #183 复审 finding-1）**：`gateway_node` 只认 body 中的网关码；带外 contract B 仅靠响应头
+  `x-csas-status-code` 带码、body 不命名网关码时，`_reading_node` 回落到顶层包装异常，`body` / `message` /
+  `trace_id` 均为 `None`。当前守卫收到裸 SDK 异常，盲区不可达；属防御性补全自身的边界，非现网缺陷。
+- **头/body 码冲突（PR #183 复审 finding-3，既有行为）**：响应头与 body 命名不同码时，`attach` 以响应头优先、
+  `translate` 以 body 优先，两者 carrier 可不同（如头 `S00RA003`/终态 vs body `S00UP001`/可重试）。
+  R2-1 已声明两者口径独立；不在本批次修复。
 
 ### 8.3 不受影响的下游环节（读对象不变）
 

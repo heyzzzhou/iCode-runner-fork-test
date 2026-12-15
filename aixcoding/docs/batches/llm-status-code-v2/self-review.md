@@ -176,7 +176,7 @@
   2. 多节点链上 `_reading_node` 指向内层网关节点、`_exception_summary` 取该节点 body；
   3. T33 现状：码表外 `err_code` + 数值 502 的 body 在未包装下被识别为 `server_error` / 可重试
      （与包装下一致，由 T33 钉住）；
-  4. 链上无网关节点时 `_reading_node` 返回异常本身（与改动前逐字一致）；
+  4. 链上无网关节点时 `_reading_node` 返回异常本身（除 `_exception_summary` 的 `status_code` 类型收紧外，与改动前一致）；
   5. 仅靠 `args[1]`（无 `__cause__`）的 `ChatClientException` 仍能选到内层网关节点。
 - 文档 minor（已修订）：
   1. **R2-1 表述过宽**：`design.md` §12.2、`error-pipeline.md` §8.1、`self-review.md` 曾写"三处读取点都从

@@ -334,7 +334,8 @@ LLM 客户端在 `_service_error` 中把 SDK 失败包装为 `ChatClientExceptio
 
 不变项：识别门槛（`_code_of` / `_body_code` 的网关码门槛与畸形码过滤）、码表与统一重试规则、carrier 结构、
 `failure_facts` / `failure_fields` / TUI 追码 / ACP 排队通知的实现；`_failure_codes` 仍只读传入对象顶层 carrier
-（两处调用传入的都是新构造对象，无需链读）。包装不得放宽门槛；链上无网关节点时排队帧读顶层，与改动前逐字一致。
+（两处调用传入的都是新构造对象，无需链读）。包装不得放宽门槛；链上无网关节点时排队帧读顶层，
+与改动前一致（除 `_exception_summary` 的 `status_code` 类型收紧外）。
 
 ### 12.3 备选方案与否决理由
 
@@ -382,7 +383,13 @@ LLM 客户端在 `_service_error` 中把 SDK 失败包装为 `ChatClientExceptio
 - 门槛风险：包装下若把非网关 body 误识别为网关失败，会污染分类与重试——由 T27 / T28 钉住。
   `_code_of` 对 `err_code` 接受任意非空串是**既有**宽松规则，链扫描把该规则的可达面扩大到内层节点（未新增规则）。
 - 诊断口径：`_exception_summary` 的 `type` 仍是外层类名，`status_code` / `code` / `message` / `body` 取读取节点，
-  属混合来源，仅影响 detail 卷日志。
+  属混合来源，仅影响 detail 卷日志；`status_code` 由原样透传收紧为"非 bool 的整数"（与 `attach._failure_for`
+  对齐），字符串 `status_code`（如 `"502"`）在新日志中为 `None`。
+- **选择盲区（PR #183 复审 finding-1，已知边界）**：`gateway_node` 只认 **body** 中的网关码。带外 contract B
+  仅靠 `x-csas-status-code` 响应头带码、body 不命名网关码时，`gateway_node` 返回 `None`，`_reading_node` 回落到
+  顶层 `ChatClientException`，其 `body` / `message` / `trace_id` 均为 `None`；包装下非网关失败的内层 `message`
+  同样读不到。**当前生产接线下守卫收到裸 SDK 异常（`_reading_node is exc` 恒真），该盲区不可达**，属防御性补全
+  自身的盲区、非现网缺陷。备选修复（未采纳）：`_reading_node` 回落到"第一个带 body 的显式节点"。
 - 未做真实网关 live E2E（沿用批次既有风险记录）；本机 Smart Test 与定制全量套件受既有 safe-delete /
   环境问题阻断，见 `verification.md` 2026-12-15 节。
 
