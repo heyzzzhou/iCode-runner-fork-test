@@ -272,6 +272,62 @@ async def test_queue_full_translates_but_stays_retryable() -> None:
     assert refusal.raw == {"code": "QUEUE_FULL", "message": "gateway rejected the request", "traceId": "trace-1"}
 
 
+async def test_queue_rejection_translates_through_chat_client_wrapper() -> None:
+    """The LLM client wraps SDK failures; the guard still reads the gateway body through the chain."""
+    from chrys.foundation.errors import ProviderResponseError
+    from chrys.kernel.exceptions import ChatClientException
+    from chrys.service.aixcoding.gateway_status import read
+    from chrys.service.aixcoding.llm_queue import RELEASED_POSITION, guard_queue_frames
+
+    statuses: list[Any] = []
+
+    async def on_status(status: Any) -> None:
+        statuses.append(status)
+
+    inner = _api_error("QUEUE_FULL")
+    wrapped = ChatClientException("Chat Completions request failed", inner_exception=inner)
+    wrapped.__cause__ = inner
+
+    with pytest.raises(ProviderResponseError) as caught:
+        async for _ in guard_queue_frames(_failing(wrapped), on_status=on_status):
+            pass
+
+    translated = caught.value
+    assert translated.retryable is True
+    assert translated.__cause__ is wrapped
+    carrier = read(translated)
+    assert carrier is not None
+    assert (carrier.status, carrier.err_code, carrier.unified_code, carrier.retryable) == (
+        429,
+        "QUEUE_FULL",
+        None,
+        True,
+    )
+    assert [(status.position, status.rejected) for status in statuses] == [(RELEASED_POSITION, "QUEUE_FULL")]
+    refusal = statuses[0]
+    assert refusal.reject_message == "gateway rejected the request"
+    assert refusal.trace_id == "trace-1"
+    assert refusal.raw == {"code": "QUEUE_FULL", "message": "gateway rejected the request", "traceId": "trace-1"}
+
+
+def test_terminal_queue_rejection_reads_through_chat_client_wrapper() -> None:
+    from chrys.kernel.exceptions import ChatClientException
+    from chrys.service.aixcoding.llm_queue import terminal_queue_rejection
+
+    inner = _api_error("QUEUE_TIMEOUT")
+    wrapped = ChatClientException("Chat Completions request failed", inner_exception=inner)
+    wrapped.__cause__ = inner
+
+    terminal = terminal_queue_rejection(wrapped)
+
+    assert terminal is not None
+    assert (terminal.code, terminal.provider_message, terminal.retryable) == (
+        "QUEUE_TIMEOUT",
+        "gateway rejected the request",
+        False,
+    )
+
+
 async def test_non_queue_error_passes_through_the_guard_unchanged() -> None:
     """A stream error outside the gateway's errCode family keeps its own classification."""
     from chrys.foundation.errors import is_retryable
@@ -284,6 +340,98 @@ async def test_non_queue_error_passes_through_the_guard_unchanged() -> None:
 
     assert caught.value is error
     assert is_retryable(caught.value) is is_retryable(error)
+
+
+async def test_wrapped_non_queue_error_still_passes_through_the_guard_unchanged() -> None:
+    """Reading through the wrapper chain must not turn a non-gateway failure into a queue rejection."""
+    from chrys.kernel.exceptions import ChatClientException
+    from chrys.service.aixcoding.llm_queue import guard_queue_frames
+
+    inner = _api_error("server_error")
+    wrapped = ChatClientException("Chat Completions request failed", inner_exception=inner)
+    wrapped.__cause__ = inner
+
+    with pytest.raises(BaseException) as caught:
+        async for _ in guard_queue_frames(_failing(wrapped)):
+            pass
+
+    assert caught.value is wrapped
+
+
+async def test_guard_reads_one_gateway_node_on_a_multi_node_chain() -> None:
+    """A non-gateway body above the gateway one must not leak into the notification."""
+    from chrys.foundation.errors import ProviderResponseError
+    from chrys.service.aixcoding.llm_queue import guard_queue_frames
+
+    inner_body = {"code": "QUEUE_FULL", "message": "queue is full", "traceId": "inner-trace"}
+    inner = _api_error_body(inner_body, "inner message")
+    outer = _api_error_body({"code": 400, "message": "outer said no", "traceId": "outer-trace"}, "outer message")
+    outer.__cause__ = inner
+
+    statuses: list[Any] = []
+
+    async def on_status(status: Any) -> None:
+        statuses.append(status)
+
+    with pytest.raises(ProviderResponseError) as caught:
+        async for _ in guard_queue_frames(_failing(outer), on_status=on_status):
+            pass
+
+    assert caught.value.retryable is True
+    refusal = statuses[0]
+    assert (refusal.rejected, refusal.reject_message, refusal.trace_id, refusal.raw) == (
+        "QUEUE_FULL",
+        "inner message",
+        "inner-trace",
+        inner_body,
+    )
+
+
+async def test_a_node_whose_body_attribute_raises_is_skipped() -> None:
+    """One unreadable node on the chain does not hide the gateway node below it."""
+    from chrys.foundation.errors import ProviderResponseError
+    from chrys.service.aixcoding.llm_queue import guard_queue_frames
+
+    class _UnreadableBody(Exception):
+        @property
+        def body(self) -> Any:
+            raise RuntimeError("boom")
+
+    inner = _api_error("QUEUE_FULL")
+    outer = _UnreadableBody("outer")
+    outer.__cause__ = inner
+
+    statuses: list[Any] = []
+
+    async def on_status(status: Any) -> None:
+        statuses.append(status)
+
+    with pytest.raises(ProviderResponseError) as caught:
+        async for _ in guard_queue_frames(_failing(outer), on_status=on_status):
+            pass
+
+    assert caught.value.retryable is True
+    assert (statuses[0].rejected, statuses[0].trace_id) == ("QUEUE_FULL", "trace-1")
+
+
+async def test_an_unwalkable_chain_leaves_the_failure_unchanged() -> None:
+    """A chain the walk cannot read must not replace the original failure with a new one."""
+    from chrys.service.aixcoding.llm_queue import guard_queue_frames
+
+    class _UnreadableStatus(Exception):
+        @property
+        def status_code(self) -> int:
+            raise RuntimeError("boom")
+
+    inner = _api_error("QUEUE_FULL")
+    outer = _UnreadableStatus("outer")
+    outer.__cause__ = inner
+
+    with pytest.raises(BaseException) as caught:
+        async for _ in guard_queue_frames(_failing(outer)):
+            pass
+
+    assert caught.value is outer
 
 
 async def test_queue_status_heartbeat_restarts_the_stall_watchdog() -> None:

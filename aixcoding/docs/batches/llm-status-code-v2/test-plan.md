@@ -35,6 +35,17 @@
 | T20 | §C 分类钩子 | 带外 carrier 的 retryable 驱动真实分类与事实字段 | `llm/test_gateway_status_v2.py::test_outband_retryable_override_reaches_classifier` | `classify_error().retryable`、`failure_facts().retryable`、ACP `retryable` 一致；R False、非 R True |
 | T21 | §C 分类钩子 | 非 bool 与异常 carrier 不覆盖原判定 | `…::test_classifier_ignores_invalid_retryable_override` | `1` / `"true"` / 属性读取异常均保持钩子前判定 |
 | T22 | §A 码表 | 权威已知码与兼容别名全表逐行断言 | `…::test_unified_codes_map_to_legacy_verdicts` | 覆盖全部 RA/RP、QA/QP 别名、QB（含 QB999）、QQ、UP001–004 行的旧名/数值/kind/retryable |
+| T23 | §C 带外（`05121b96`） | `ChatClientException` 包装下带外 carrier 仍挂顶层与内层节点 | `llm/test_gateway_status_v2.py::test_exchange_recorder_failed_attaches_through_chat_client_wrapper` | `ExchangeRecorder.failed()` 驱动；`classify_error` 覆盖、`failure_facts`、ACP `errorCode`、TUI 追码一致 |
+| T24 | §8.1 流内（2026-12-15 增补） | 包装异常下流内识别与翻译 | `llm/test_gateway_status_v2.py::test_translate_gateway_failure_through_chat_client_wrapper` | `ChatClientException(inner_exception=…)` + `__cause__`；翻译结果的 `code`/`kind`/`retryable`/message、carrier 五字段、`failure_facts` 与未包装一致 |
+| T25 | §8.1 排队帧（2026-12-15 增补） | 包装异常下排队拒绝仍翻译并按原码通知前端 | `llm/test_model_queue_frames.py::test_queue_rejection_translates_through_chat_client_wrapper` | `QUEUE_FULL` 包装后仍得可重试 `ProviderResponseError`；拒绝通知的 `rejected`/`reject_message`/`trace_id`/`raw` 与未包装一致 |
+| T26 | §8.1 排队帧（2026-12-15 增补） | 包装异常下终态排队拒绝仍被识别 | `llm/test_model_queue_frames.py::test_terminal_queue_rejection_reads_through_chat_client_wrapper` | `QUEUE_TIMEOUT` 包装后仍得终态 `ProviderResponseError`（`retryable=False`、网关原文 message） |
+| T27 | §8.1 流内门槛（2026-12-15 增补） | 包装不得放宽识别门槛 | `llm/test_gateway_status_v2.py::test_wrapped_non_gateway_body_is_not_translated` | 包装内层只带数字码（带 `traceId`）时 `translate_gateway_failure` 返回 `None` |
+| T28 | §8.1 排队帧门槛（2026-12-15 增补） | 包装不得把非网关失败变成排队拒绝 | `llm/test_model_queue_frames.py::test_wrapped_non_queue_error_still_passes_through_the_guard_unchanged` | 包装内层 `server_error` 时守卫原样抛出**包装对象本身** |
+| T29 | §8.1 节点同源（2026-12-15 增补） | 多节点链上只读**一个**网关节点 | `llm/test_model_queue_frames.py::test_guard_reads_one_gateway_node_on_a_multi_node_chain` | 外层非网关 body + `__cause__` 内层网关 body：翻译、carrier 与拒绝通知的 `rejected`/`reject_message`/`trace_id`/`raw` 全部取内层 |
+| T30 | §8.1 遍历兜底（2026-12-15 增补） | 单个属性抛异常的节点被跳过 | `llm/test_model_queue_frames.py::test_a_node_whose_body_attribute_raises_is_skipped` | 外层 `body` 属性抛异常时仍翻译内层网关失败并按内层通知 |
+| T31 | §8.1 遍历兜底（2026-12-15 增补） | 链无法遍历时不得顶替原始失败 | `llm/test_model_queue_frames.py::test_an_unwalkable_chain_leaves_the_failure_unchanged` | 外层 `status_code` 属性抛异常时守卫原样抛出**原异常对象**（不产生新异常） |
+| T32 | §8.1 已知边界（2026-12-15 增补） | 节点自带 HTTP 状态时不再下钻 | `llm/test_gateway_status_v2.py::test_a_node_with_its_own_http_status_is_not_descended` | 外层带 `status_code` 时 `translate_gateway_failure` 返回 `None`（钉住 `iter_explicit_graph` 语义） |
+| T33 | §8.1 门槛可达面（minor-5 裁决：补；确认意见⑪ 已签认，2026-12-15 已实施） | 链上内层 `err_code` 码表外非空串仍按既有宽松规则识别 | `llm/test_gateway_status_v2.py::test_wrapped_inner_legacy_err_code_is_still_a_gateway_failure` | 外层非网关 body + 内层 `{"err_code": "WHATEVER_UNKNOWN", "code": 502, …}`：翻译结果与**未包装同 body** 的 `code`/`kind`/`retryable`/carrier 五字段逐字段一致（仅锚定现状，不放宽也不收紧） |
 
 ## requirements 验收 → 用例映射
 
@@ -46,6 +57,17 @@
 | §6.4 ACP 只多 `errorCode` | T14、T15 |
 | §6.5 上游无文案时展示不变 | T11 |
 | §6.6 上游有文案时展示原文、终态卡单行 | T9、T10、T12、T16 |
+| §8.2.1 包装下流内识别/翻译/carrier/事实一致 | T24 |
+| §8.2.2 包装下排队拒绝通知与终态识别一致 | T25、T26 |
+| §8.2.3 未包装行为零变化 | T18 及 `aixcoding/tests/llm` 全套件（286 例基线） |
+| §8.1.3 包装不放宽识别门槛 | T27、T28 |
+| §8.1.2 读取节点同源、单节点属性异常不遮蔽、链不可遍历不顶替原异常 | T29、T30、T31 |
+| §8.1.2 已知边界（自带 HTTP 状态的节点不下钻） | T32 |
+| §8.1.3 门槛可达面（`err_code` 宽松规则在链上不变） | T33 |
+
+> 覆盖边界（PR #183 复审 finding-4，仅记录）：T26 覆盖的是**经 `translate`** 的终态识别；
+> `terminal_queue_rejection` 的独立路径（不经 `translate`，仅靠异常 `.code` 属性、无 body）在包装下
+> 改动前后都读不到码，本批次未覆盖、未修改。
 
 ## 门禁
 

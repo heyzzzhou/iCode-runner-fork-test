@@ -25,6 +25,7 @@ from chrys.foundation.models.failures import FailureFacts
 from chrys.service.aixcoding.gateway_status import (
     CARRIER_ATTRIBUTE,
     GatewayFailure,
+    append_unified_code,
     attach_outband_failure,
     read,
     retryable_rejection,
@@ -571,6 +572,129 @@ def test_exchange_recorder_failed_attaches_outband_carrier_end_to_end() -> None:
         True,
         "trace-recorder-up001",
     )
+
+
+def test_exchange_recorder_failed_attaches_through_chat_client_wrapper() -> None:
+    """The LLM client wraps SDK status failures; the carrier must still reach facts and TUI copy."""
+    from chrys.kernel.exceptions import ChatClientException
+    from chrys.service.llm.observer import ExchangeRecorder
+
+    inner = _api_status_error("S00RZ999", 502, "trace-wrapped")
+    exc = ChatClientException("Chat Completions request failed", inner_exception=inner)
+    exc.__cause__ = inner
+
+    recorder = ExchangeRecorder(trace=SimpleNamespace(), owned=False)
+    recorder.failed(exc)
+
+    carrier = read(exc)
+    assert carrier is not None
+    assert (carrier.status, carrier.err_code, carrier.unified_code, carrier.trace_id, carrier.retryable) == (
+        502,
+        "",
+        "S00RZ999",
+        "trace-wrapped",
+        False,
+    )
+    # classify_error reads the retry verdict off the inner SDK node (signal.source).
+    assert read(inner) == carrier
+
+    classified = classify_error(exc)
+    assert str(classified.kind) == "server_error"
+    assert (classified.retryable, classified.transient) == (False, False)
+
+    facts = failure_facts(exc)
+    assert facts is not None
+    assert (facts.err_code, facts.unified_code, facts.status_code, facts.retryable) == (None, "S00RZ999", 502, False)
+    fields = failure_fields(facts, None, None)
+    assert (fields["errorCode"], fields["httpStatus"], fields["requestId"]) == ("S00RZ999", 502, "trace-wrapped")
+    assert append_unified_code("身份验证未通过，请重新登录。", facts) == "身份验证未通过，请重新登录。(S00RZ999)"
+
+
+def test_translate_gateway_failure_through_chat_client_wrapper() -> None:
+    """A wrapped in-band gateway failure still translates with its carrier and facts."""
+    from chrys.kernel.exceptions import ChatClientException
+
+    inner = _Bare({"code": 408, "error_code": "S00UP001", "message": "模型请求超时", "traceId": "trace-wrapped-inband"})
+    exc = ChatClientException("Chat Completions request failed", inner_exception=inner)
+    exc.__cause__ = inner
+
+    translated = translate_gateway_failure(exc)
+
+    assert translated is not None
+    assert (translated.code, translated.retryable, str(translated.kind)) == (
+        "S00UP001",
+        True,
+        "request_rejected",
+    )
+    carrier = read(translated)
+    assert carrier is not None
+    assert (carrier.status, carrier.err_code, carrier.unified_code, carrier.trace_id, carrier.retryable) == (
+        408,
+        "UPSTREAM_TIMEOUT",
+        "S00UP001",
+        "trace-wrapped-inband",
+        True,
+    )
+    facts = failure_facts(translated)
+    assert facts is not None
+    assert (facts.err_code, facts.unified_code, facts.status_code, facts.trace_id, facts.retryable) == (
+        "UPSTREAM_TIMEOUT",
+        "S00UP001",
+        408,
+        "trace-wrapped-inband",
+        True,
+    )
+
+
+def test_wrapped_non_gateway_body_is_not_translated() -> None:
+    """Reading through the wrapper chain must not turn a non-gateway failure into a gateway one."""
+    from chrys.kernel.exceptions import ChatClientException
+
+    inner = _Bare({"code": 400, "message": "bad request", "traceId": "trace-plain"})
+    exc = ChatClientException("Chat Completions request failed", inner_exception=inner)
+    exc.__cause__ = inner
+
+    assert translate_gateway_failure(exc) is None
+
+
+def test_wrapped_inner_legacy_err_code_is_still_a_gateway_failure() -> None:
+    """Chain scanning leaves the ``err_code`` rule as it is: an unknown legacy code still reads as one."""
+    body = {"err_code": "WHATEVER_UNKNOWN", "code": 502, "message": "上游服务调用失败", "traceId": "trace-unknown"}
+    plain = translate_gateway_failure(_Bare(body))
+    inner = _Bare(body)
+    outer = _Bare({"code": 400, "message": "outer said no", "traceId": "outer-trace"})
+    outer.__cause__ = inner
+    wrapped = translate_gateway_failure(outer)
+
+    assert plain is not None
+    assert wrapped is not None
+    assert (wrapped.code, wrapped.retryable, str(wrapped.kind)) == (plain.code, plain.retryable, str(plain.kind))
+    plain_carrier = read(plain)
+    wrapped_carrier = read(wrapped)
+    assert plain_carrier is not None
+    assert wrapped_carrier is not None
+    assert (
+        wrapped_carrier.status,
+        wrapped_carrier.err_code,
+        wrapped_carrier.unified_code,
+        wrapped_carrier.trace_id,
+        wrapped_carrier.retryable,
+    ) == (
+        plain_carrier.status,
+        plain_carrier.err_code,
+        plain_carrier.unified_code,
+        plain_carrier.trace_id,
+        plain_carrier.retryable,
+    )
+
+
+def test_a_node_with_its_own_http_status_is_not_descended() -> None:
+    """The classifier's walk stops below a node that answered HTTP, so its gateway body stays unread."""
+    inner = _Bare({"code": 408, "error_code": "S00UP001", "message": "模型请求超时"})
+    outer = _Bare({"code": 400}, status=500)
+    outer.__cause__ = inner
+
+    assert translate_gateway_failure(outer) is None
 
 
 def test_outband_attach_maps_legacy_code_to_unified(detail_records: list[Any]) -> None:

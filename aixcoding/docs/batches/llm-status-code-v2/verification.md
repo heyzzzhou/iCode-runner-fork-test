@@ -376,3 +376,198 @@ uv run pytest tests/architecture/test_layering.py -n0 → 223 passed
 uv run python aixcoding/tools/gen_customizations.py --strict → 158 行 / 244 marker / 0 warning
 uv run python aixcoding/tools/check_docs.py --closure → OK
 ```
+
+## 2026-12-15 包装异常链补全（feat/errorcode_repair，接 `05121b96`）
+
+> 范围：把 `05121b96`（带外载体沿显式异常链挂载）同源的读取缺陷补齐到**流内识别**与**排队帧字段读取**两条路径。
+> 需求与验收见 `requirements.md` §8；方案见 `design.md` §十二（已签认，确认意见⑩ / ⑪）；用例见 `test-plan.md` T23–T33；
+> 管线现状见 `llm-status-code-adaptation/error-pipeline.md` §八。改动全部落在定制目录，**零上游接触面**。
+> 现状边界（独立复审 major-2）：当前生产接线下守卫与 `translate` 收到的是**裸 SDK 异常**，
+> 流内与排队两处属**防御性同源补全**，是否保留待责任人裁决（R5）。
+
+### 1. 改动面（最终快照）
+
+| 文件 | 改动 |
+|---|---|
+| `src/chrys/service/aixcoding/gateway_status/translate.py` | 新增公开 `gateway_node(exc)`：沿 `iter_explicit_graph` 取第一个"body 命名了网关码"的节点；`_body_attr` 逐节点吞属性异常；整条链无法遍历时返回 `None`；`_gateway_body` 改为读该节点 |
+| `src/chrys/service/aixcoding/gateway_status/__init__.py` | 导出 `gateway_node` |
+| `src/chrys/service/aixcoding/llm_queue/queue_frames.py` | 新增 `_reading_node(exc)`（`gateway_node` 命中则读该节点，否则读 `exc` 本身）与 `_field(exc, name, accept)`；`_string_field` / `_body_dict` / `_trace_id` / `_exception_summary` 改用，不再自行遍历链 |
+| `aixcoding/tests/llm/test_gateway_status_v2.py` | 新增 T24、T27、T32 |
+| `aixcoding/tests/llm/test_model_queue_frames.py` | 新增 T25、T26、T28、T29、T30、T31 |
+
+git stat（提交 `990bdf56` 实际）：**12 files changed, 616 insertions(+), 18 deletions(-)**
+（代码 3 文件 + 测试 2 文件 + 文档 7 份；T33 与签认记录在其后的未提交改动中）。
+
+### 2. 行为测试（已执行）
+
+```bat
+uv run pytest aixcoding/tests/llm -q -n0 -p no:cacheprovider
+```
+
+结果：**295 passed in 5.79s**（286 例基线 + 本轮新增 9 例；既有 v1 / v2 网关用例与排队帧用例全绿）。
+
+### 3. 静态门禁（已执行）
+
+```bat
+uv run ruff check src/chrys/service/aixcoding/gateway_status src/chrys/service/aixcoding/llm_queue/queue_frames.py aixcoding/tests/llm/test_gateway_status_v2.py aixcoding/tests/llm/test_model_queue_frames.py
+uv run ruff format --check <同上范围>
+uv run ty check --error-on-warning --python-platform {win32,linux,darwin} src/chrys/service/aixcoding/gateway_status src/chrys/service/aixcoding/llm_queue/queue_frames.py
+uv run python aixcoding/tools/check_docs.py
+```
+
+结果：Ruff **All checks passed**；Format **10 files already formatted**（首轮曾报 `S112` 与格式差异，已改为
+`value = None` / `_body_attr` 兜底并 `ruff format` 后复绿）；ty **三平台（win32 / linux / darwin）
+All checks passed**；文档校验 **OK**（37 ADR / 61 design / 60 self-review）。
+
+### 4. 未通过 / 未执行项（如实记录，不作为通过证据）
+
+1. **上游 Smart Test**：`uv run python scripts/chrys_test.py --smart --paths <改动路径>`
+   选中 18 target / 12615 用例；末段出现失败且进程被既有
+   `[safe-delete][SAFE_DELETE_BULK_CONFIRM_REQUIRED]` 日志打断，**未产出 Summary**。
+   本机既有环境失败（Windows 长路径 / 缺 `pwsh` / vendored ripgrep 缺失 / safe-delete 钩子）已在
+   2026-12-10、2026-12-11 各节记录，本轮未取得失败清单，不作为通过证据。
+2. **定制全量套件**：`uv run pytest aixcoding/tests -m "not integration and not gc_calibration" -n0 -q`
+   进度行显示约 40 余例失败（16% / 40–44% / 80% / 88% 区段），随后同样被 safe-delete 钩子打断、
+   **未输出失败清单**；失败面位于 `aixcoding/tests/llm` 之外，与本轮改动无 import 关联。
+   直接相关证据以第 2 项 `aixcoding/tests/llm` **295 passed** 为准。
+3. **定制点登记对账**：`uv run python aixcoding/tools/gen_customizations.py --strict`
+   **FAILED（72 error / 0 warning）**；已逐行复核，72 个 error 全部指向工作区未跟踪的
+   `.workbuddy/pt-merged/**` 测试夹具目录，**已跟踪树内 0 error**（本轮不新增 marker、不新增登记行）。
+   仍需在干净工作区复跑以留正式证据。
+4. **未执行**：`design.md` §十二 签认（R10，顶部四栏由责任人本人填写）、独立 reviewer 第二轮复审、
+   提交与推送（按 §4.2 逐条授权）。
+
+### 5. 独立复审（首轮）与整改
+
+首轮独立复审由 CodeBuddy `verifier` 只读执行：**无 blocker**，2 major / 8 minor。处置：
+
+| 项 | 结论 | 处置 |
+|---|---|---|
+| major-1：`translate` 与 `queue_frames` 选节点口径分叉（多节点链上 `raw` / `trace_id` / `reject_message` 可能取外层非网关 body） | 已整改 | 节点选择集中到 `gateway_node`，排队帧读**同一节点**（未命中则读顶层）；新增 T29 |
+| major-2：问题陈述与现网接线不符（守卫实际收到裸 SDK 异常） | 已修订文档 | `requirements.md` §8、`design.md` §12.1、`error-pipeline.md` §八 改为"防御性同源补全 + 触发条件"；是否保留待责任人裁决 |
+| minor-1：`translate` 无逐节点属性兜底 | 已整改 | `_body_attr` 逐节点吞异常；新增 T30 |
+| minor-2：遍历异常逃逸会顶替原始失败 | 已整改 | 整链 `try` → `gateway_node` 返回 `None`，守卫原样抛出原异常；新增 T31 |
+| minor-3：早期停止（节点自带 HTTP 状态不下钻）未被钉住 | 已记录 + 钉住 | 新增 T32；`design.md` §12.6 与 `error-pipeline.md` §8.2 记为已知边界 |
+| minor-4：`_exception_summary` 混合来源 | 已注明 | `error-pipeline.md` §8.2 写明仅影响 detail 卷 |
+| minor-5：`_code_of` 对 `err_code` 接受任意非空串，链扫描扩大可达面 | 既有规则，未新增 | 记入 §8.2；是否补门槛用例待责任人裁决 |
+| minor-6："未包装零变化"的边界 | 已写明（PR #183 finding-2 再校准） | `requirements.md` §8.1.2 / §8.2.3：链上无网关节点时读顶层，与改动前一致；唯一收紧是 `_exception_summary` 的 `status_code` 只接受非 bool 整数 |
+| minor-7：文档统计与引用过期（137+/16-、289 passed、T 区间、`attach` 参数顺序、§8.2.3 映射） | 已更正 | 本节与相关文档已按最终快照更新 |
+| minor-8：工作区未跟踪文件（`mock_gateway.py`、`NUL`、`.workbuddy/`、`.codebuddy/`、`aixcoding/docs/pr/`、两份草稿） | 未入提交；工作区未清理 | 至 `95e064b6` 的 4 个提交 diff 均无混入（显式暂存路径）；文件仍在工作区，后续提交继续只暂存显式路径 |
+
+### 6. 提交、推送与签认后复验（2026-12-15）
+
+- 提交：`990bdf56` `fix(gateway-status): read gateway fields through wrapped SDK exceptions`
+  （12 files changed, 616 insertions(+), 18 deletions(-)；仅显式暂存已跟踪文件，未跟踪文件未入库）
+- 推送：`05121b96..990bdf56  feat/errorcode_repair -> feat/errorcode_repair`
+- 签认：责任人于 2026-12-15 确认 `design.md` §十二（确认意见⑩）。`model-queue-client/design.md` 的确认日期
+  曾同步改为 2026-12-15，后经第二轮复审（R2-3）由责任人恢复为 2026-12-04，该文件无改动。
+- **治理偏差**：签认发生在提交与推送**之后**，与 R10"签认前不动代码"的顺序要求相反，已在 `plan.md` 与
+  `self-review.md` 如实记录；后续批次须先签认再提交。
+- 签认后复验（全部已执行）：
+
+```bat
+uv run pytest aixcoding/tests/llm -q -n0 -p no:cacheprovider
+uv run ruff check src/chrys/service/aixcoding/gateway_status src/chrys/service/aixcoding/llm_queue/queue_frames.py aixcoding/tests/llm
+uv run ruff format --check <同上范围>
+uv run ty check --error-on-warning --python-platform {win32,linux,darwin} src/chrys/service/aixcoding/gateway_status src/chrys/service/aixcoding/llm_queue/queue_frames.py
+uv run python aixcoding/tools/check_docs.py
+uv run python aixcoding/tools/gen_customizations.py --strict
+```
+
+结果：**295 passed in 7.04s**；Ruff **All checks passed**；Format **17 files already formatted**；
+ty **三平台 All checks passed**；`check_docs.py` **OK**（37 ADR / 61 design / 60 self-review）；
+`gen_customizations --strict` 仍 FAILED（72 ERROR），逐行复核**全部**来自未跟踪 `.workbuddy/pt-merged/**`
+夹具，非 `.workbuddy` 的 ERROR 数为 **0**。
+
+- 仍未闭环：确认意见⑩ 中 major-2 / minor-5 两项裁决占位符未填；独立 reviewer 第二轮复审未做；
+  干净工作区复跑对账未做；未跟踪文件待清理；Smart Test 与定制全量套件仍被 safe-delete 钩子打断，无失败清单。
+
+### 7. T33 实施与复验（确认意见⑪ 签认后，2026-12-15）
+
+- 责任人已把两项裁决写入确认意见⑩（major-2 = 保留；minor-5 = 补门槛用例）并追加确认意见⑪ 签认 T33 增补。
+- 实施（纯测试增量，零生产代码改动）：
+  `aixcoding/tests/llm/test_gateway_status_v2.py::test_wrapped_inner_legacy_err_code_is_still_a_gateway_failure`
+  ——外层非网关 body + `__cause__` 内层 `{"err_code": "WHATEVER_UNKNOWN", "code": 502, …}`，
+  断言包装与未包装同 body 的 `code` / `kind` / `retryable` / carrier 五字段逐字段一致（仅锚定现状，不放宽也不收紧）。
+- 复验（全部已执行）：
+
+```bat
+uv run pytest aixcoding/tests/llm -q -n0 -p no:cacheprovider
+uv run ruff check src/chrys/service/aixcoding/gateway_status src/chrys/service/aixcoding/llm_queue/queue_frames.py aixcoding/tests/llm
+uv run ruff format --check <同上范围>
+uv run ty check --error-on-warning --python-platform {win32,linux,darwin} src/chrys/service/aixcoding/gateway_status src/chrys/service/aixcoding/llm_queue/queue_frames.py
+uv run python aixcoding/tools/check_docs.py
+```
+
+结果：**296 passed in 6.52s**（T33 新增 1 例）；Ruff **All checks passed**；Format **17 files already formatted**；
+ty **三平台 All checks passed**；`check_docs.py` **OK**（37 ADR / 61 design / 60 self-review）。
+- 本节改动**尚未提交**（含签认记录、T33 测试与文档同步）；提交需逐条授权。
+
+### 8. 第二轮独立复审（切换模型后的主会话，只读，2026-12-15）
+
+- 结论：**代码 0 blocker / 0 major**；文档 minor 2 项已修订、治理观察 1 项待责任人处理（详见 `self-review.md`）。
+- 独立复跑：`uv run pytest aixcoding/tests/llm -q -n0 -p no:cacheprovider` → **296 passed in 6.66s**。
+- 只读探针：循环显式链终止并仍选中网关节点；多节点链 `_reading_node` 指向内层网关节点；码表外 `err_code`
+  + 502 的 body 被识别为 `server_error` / 可重试（T33 钉住）；无网关节点时读异常本身；仅 `args[1]` 链可选到内层。
+- 修订：R2-1（`design.md` §12.2 / `error-pipeline.md` §8.1 / `self-review.md`："三处同源"改为"流内识别与排队帧
+  共用 `gateway_node`，`attach` 保持既有口径"）；R2-2（本节"草案待签认 / 538 insertions"与 `requirements.md` §8
+  标题过期，已更正）。
+
+### 9. PR #183 独立评审裁决与处置（2026-12-15）
+
+- 裁决：**Approve**，代码 0 blocker / 0 major；硬标准全通过（上游接触面 0、`check_r2_diff` OK、
+  T1–T4 复核无更优方案、证据全部复跑一致）。
+- 评审人在干净工作区补得本会话一直缺失的证据：`gen_customizations.py --strict` → **OK**
+  （161 行 / 248 marker / 0 error / 0 warning）；`tests/architecture -k "layer or tier"` → 228 passed。
+  据此 `plan.md` 两项待办已勾选。
+- 合并前 minor：
+  1. **minor-A**：PR #183 描述当时停留在第一个提交（只有 `attach.py` + 135 passed）。现状（2026-12-15 经
+     GitHub API 核对）：描述已更新为三提交版（`05121b96` / `990bdf56` / `edb196d4`，含 `translate.py` /
+     `queue_frames.py` 改动、T24–T33、major-2"防御性同源补全"定性、296 passed）。本条原写"本节给出可直接粘贴的
+     完整描述文本"与事实不符，已更正（见第 10 节）；评审闭环提交（`95e064b6` 及其后）的补列属 PR 侧动作，
+     由责任人处理，不在仓库留痕。
+  2. **minor-B**：`plan.md` 清理未跟踪文件、干净工作区对账两项已勾选；"裁决待办处理方案"一节的
+     粘贴文本已删除、状态改为"已裁决并闭环"。
+- 候选 finding（均不阻断，已留档/修订）：
+  1. **finding-1**（`gateway_node` 只认 body 码，contract B 仅响应头带码且被包装时 `_reading_node` 回落顶层、
+     三个字段全 `None`）：已作为"选择盲区（当前生产接线不可达）"写入 `design.md` §12.6 与
+     `error-pipeline.md` §8.2；备选修复（回落到第一个带 body 的显式节点）未采纳。
+  2. **finding-2**（"逐字一致"过宽：`_exception_summary.status_code` 由原样透传收紧为非 bool 整数）：
+     `requirements.md` §8 引言、`design.md` §12.2、`queue_frames.py::_reading_node` docstring 与本节
+     minor-6 行均已校准。
+  3. **finding-3**（响应头与 body 码冲突时 `attach` 头优先、`translate` body 优先，carrier 可不同）：
+     作为既有行为写入 `error-pipeline.md` §8.2，本批次不修。
+  4. **finding-4**（`terminal_queue_rejection` 独立路径在包装下改动前后都读不到）：`test-plan.md` 覆盖矩阵
+     后加注，仅记录。
+- 治理观察：R10 顺序偏差（先提交后签认）已由三份文档如实记录，评审裁决不阻断。
+
+### 10. PR #183 第二轮独立评审裁决与处置（2026-12-15）
+
+- 裁决：**维持 Approve**（HEAD `95e064b6`）；增量提交为纯文档 + 1 处 docstring，无逻辑变更，门禁复跑一致。
+- 合并前 minor 与候选 finding 的处置：
+
+| 项 | 处置 |
+|---|---|
+| minor-C（`test-plan.md` 覆盖映射被 blockquote 截断，T33 行脱表） | T33 行并回表内；finding-4 注记移到表后 |
+| minor-D（minor-8 行与 `plan.md` 状态不同步） | 第 5 节该行与 `plan.md` 待办统一为"未入提交；工作区未清理" |
+| minor-A（PR 描述 / 本文件第 9 节自述） | 第 9 节按 GitHub 现状更正；评审闭环提交的补列属 PR 侧动作，不在仓库留痕 |
+| finding-2 残留（`error-pipeline.md` §8.1 末条"逐字一致"） | 按 `design.md` §12.2 同口径校准 |
+| 同类补查（二审未列） | `error-pipeline.md` §八 用例引用 T23–T32 更正为 T23–T33 |
+
+- 核对：二审 minor-A 称"PR 描述仍是旧版"，与 GitHub 现状不符。经 GitHub API 核对（2026-12-15 11:59Z），
+  描述已是三提交版（`05121b96` / `990bdf56` / `edb196d4`，296 passed）；PR `updated_at`（11:51:35Z）
+  与二审提交时刻相同，此后未再变更。描述"改动"节未列 `95e064b6` 及其后的评审闭环提交。
+- 本轮仅改文档（4 个文件），未重跑测试。
+- 复验（文档改动后）：
+
+```bat
+uv run python aixcoding/tools/check_docs.py
+uv run python aixcoding/tools/check_docs.py --closure
+```
+
+结果：`check_docs.py` **OK**、`--closure` **OK**（37 ADR / 61 design / 60 self-review），与改动前基线一致；
+`git diff --check` 无告警。`test-plan.md` 覆盖映射经 markdown-it 复析：表格 13 行完整（末行为 T33），
+finding-4 注记为独立 blockquote。
+
+
+

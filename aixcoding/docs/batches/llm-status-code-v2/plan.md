@@ -73,9 +73,69 @@ R2 表、登记表（`tui-error-shows-unified-code` 计数 1→7）与 design �
 - [x] 直接相关验证：定制 267 passed、上游 806 passed、分层 223 passed；静态门禁通过
 - [x] R2 行数修正重新签认（确认意见⑦）
 - [x] `verifier` 最终增量复审（0 blocker）
-- [ ] 提交（逐条授权，不推送）
+- [x] 提交并推送（逐条授权）：`990bdf56`、`edb196d4`（PR #182 / #183）
+- [x] 2026-12-15 增补（包装异常链补全，接 `05121b96`）：`requirements.md` §8、`test-plan.md` T24–T32、
+  `verification.md` 2026-12-15 节、`llm-status-code-adaptation/error-pipeline.md` §八 已落盘；
+  `aixcoding/tests/llm` 295 passed、ruff / format / ty 三平台 / `check_docs.py` 通过
+- [x] `design.md` §十二 草案已起草（读取口径 + 备选方案对比 + R2 接触面 + 测试锚定 + 风险 + 非目标）
+- [x] `self-review.md` 追加本轮 AI 自审（2026-12-15）
+- [x] 独立 reviewer 首轮复审（`verifier` 只读）：无 blocker，2 major / 8 minor；major-1、minor-1/2/3/4/6/7 已整改
+- [x] `design.md` §十二 由责任人签认（2026-12-15，确认意见⑩；顶部四栏由责任人本人填写，AI 不代填）
+- [x] 两项裁决已定（责任人 2026-12-15 选定）：**major-2 = 保留**这批防御性同源补全；**minor-5 = 补链上门槛用例 T33**
+- [x] 责任人已把两项裁决写进确认意见⑩（R10，AI 不代填）
+- [x] T33 草案已起草：`design.md` §12.5 第 7 条 + `test-plan.md` T33 与覆盖映射
+- [x] 责任人签认 T33 增补（确认意见⑪）
+- [x] T33 已实施（2026-12-15，纯测试增量）：`test_wrapped_inner_legacy_err_code_is_still_a_gateway_failure`；
+  `aixcoding/tests/llm` **296 passed**，ruff / format / ty 三平台 / `check_docs.py` 全绿
+- [x] 独立 reviewer 第二轮复审（切换模型后的主会话只读复审）：代码 0 blocker / 0 major；
+  文档 minor R2-1（"三处同源"表述过宽）、R2-2（草案/统计过期）已修订
+- [x] R2-3 已处理：责任人将 `model-queue-client/design.md` 确认日期恢复为 2026-12-04（该文件相对 HEAD 无改动）
+- [x] 提交前核对未跟踪文件未入库：`mock_gateway.py`、`NUL`、`.workbuddy/`、`.codebuddy/`、`aixcoding/docs/pr/`、
+  `error-pipeline.md` 引用的两份草稿均未入提交（PR #183 独立复审核对 diff 无混入）；文件仍在工作区，未清理
+- [x] ty 的 linux / darwin 两平台补跑（三平台全绿）
+- [x] 干净工作区复跑 `gen_customizations.py --strict`：PR #183 独立复审在干净工作区取得 **OK**
+  （161 行 / 248 marker / 0 error / 0 warning）；本机此前 72 error 已逐行复核全部来自未跟踪
+  `.workbuddy/pt-merged/**` 夹具。
+- [x] PR #183 第二轮独立评审（HEAD `95e064b6`，维持 Approve）合并前 minor 已处置（2026-12-15）：minor-C
+  （`test-plan.md` 覆盖映射表）、minor-D（minor-8 状态同步）、minor-A 的仓库内部分（`verification.md` §9
+  自述更正）、finding-2 残留（`error-pipeline.md` §8.1）；详见 `verification.md` 第 10 节。PR 描述补列
+  评审闭环提交属 PR 侧动作，由责任人处理，完成后不回写仓库
 
 ## 挂起事项
 
 - 桌面接口文档由责任人开发完成后另行产出（本批次不做）。
 - 若网关日后把非流式 HTTP 统一成 500，需另开增补补"carrier 的 kind 覆盖"钩子（design §C 注记）。
+- 2026-12-15 增补的方案正文与备选对比已写入 `design.md` §十二，责任人已于 2026-12-15 签认（确认意见⑩）。
+- 治理偏差（已记录，未消除）：代码与文档在 §十二 签认**之前**已随 `990bdf56` 提交并推送到
+  `origin/feat/errorcode_repair`；按 R10"签认前不动代码"的约束，本轮顺序颠倒，后续批次需先签认再提交。
+- 确认意见⑩ 中 major-2 / minor-5 两项裁决已由责任人填入（major-2 = 保留；minor-5 = 补 T33），
+  T33 已由确认意见⑪ 签认并实施；若日后改判为回退，需另开提交 revert `990bdf56` 与 T33。
+
+## 2026-12-15 裁决待办处理方案（major-2 / minor-5）
+
+> **已裁决并闭环（责任人 2026-12-15 选定并签认）**：major-2 = **A 保留**（无代码改动）；minor-5 = **B 补门槛用例**
+> （`design.md` §12.5 第 7 条与 `test-plan.md` T33 已由确认意见⑪ 签认并实施）。
+> 四栏（含确认意见）按 R10 只能由责任人本人填写，AI 不代填、不改写；下表仅作历史决策记录。
+
+### major-2：这批防御性同源补全保留还是回退
+
+| 选项 | 动作 | 影响 |
+|---|---|---|
+| **A 保留（AI 建议）** | 无代码改动；把裁决写进确认意见⑩ 与 `plan.md` / `self-review.md` | 流内识别与排队帧在包装形态变化时不再失明；现网零行为变化（守卫仍收裸 SDK 异常），维护成本为 `gateway_node` 一处口径 |
+| B 整批回退 | `git revert 990bdf56`（需授权）后推送；`design.md` §十二 保留为历史记录并标注"已回退" | 回到 `05121b96` 状态：`translate` 与 `queue_frames` 只读顶层；T24–T32 与 `gateway_node` 一并回退；带外 `05121b96` 不受影响；PR #182 / #183 需同步说明 |
+
+建议 A 的理由：与 `05121b96` 口径一致、成本限于定制目录、零上游接触面；且包装形态一旦变化
+（Responses 客户端接入守卫、上游 `_service_error` 位置调整）就会重演失明。
+
+### minor-5：`_code_of` 对 `err_code` 接受任意非空串，链扫描扩大可达面
+
+| 选项 | 动作 | 影响 |
+|---|---|---|
+| A 接受不补 | 把"既有规则、未新增"写进确认意见⑩ | 无改动；链上内层 `err_code` 任意非空串按现状识别为网关失败（与未包装一致） |
+| B 补门槛用例（AI 建议） | 先在 `design.md` §12.5 与 `test-plan.md` 增补 T33（钉住现状），签认后再实施 | 测试增量，零生产代码改动；把"链上内层宽松规则"变成显式锚点，避免以后被当作缺陷误改 |
+
+### 确认意见⑩ / ⑪
+
+两项裁决与 T33 增补均已由责任人签认，粘贴文本已完成使命，此处不再重复（见 `design.md` 第 6 行确认意见）。
+
+

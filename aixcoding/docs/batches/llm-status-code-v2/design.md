@@ -2,8 +2,8 @@
 
 - 责任人：李海潮
 - 状态：已确认
-- 确认日期：2026-12-11
-- 确认意见：无特殊意见，若必须更改上游代码，尽量少而集中，或者新增定制文件，然后导入到上游文件里。2026-12-08 追认：①R2 清单新增 2 行测试夹具——tests/foundation/i18n/_error_catalog_oracle_ids.py（+1）、tests/app/tui/screens/test_model_config_test_button.py（+5/−2）；②展示例外集（context_overflow / content_filtered / stream_truncated 保留模板，其余上游文案优先，方案 A）；③帧内 8 位码统一使用 error_code 字段。2026-12-08 重签（选项二）：④ACP hint 保持分类模板，上游文案只进展示消息，新增定制点 hint-behind-provider-text、acp-hint-keeps-template；⑤R2 行数按实际更新（display.py +59、acp/errors.py +22/−7、facts.py +10/−1、event_handlers.py +37/−11、observer.py +11、failures.py +2、test_model_config_test_button.py +7/−3、test_error_display.py +63/−1）；方案与验收结论不变。2026-12-09 追认：⑥TUI 错误/重试/子 Agent 暂停消息在 unified_code 非空时追加 (S00…)，ACP message/hint 与日志保持不变；新增定制点 tui-error-shows-unified-code。2026-12-10 追认：⑦R2 清单按实际快照修正，event_handlers.py 由 +37/−11 调整为 +46/−13；新增 on_queue_status 优先按 raw 中的统一码判定排队拒绝是否保留重试卡，复用 llm-status-code-adaptation:tui-keep-retry-card-on-retryable-rejection，不新增 marker；其余方案与验收结论不变。2026-12-10 追认：⑧govern R2/R3 门禁对账补登——4 个测试夹具的 `# AIxCoding gateway status v2:` 标记登记为定制点 test-unified-code-fixture、test-provider-text-kind、test-provider-text-msgid、test-rollback-renderer-code；R2 清单新增 tests/orchestration/engine/test_rollback_swap.py（+4/−1），3 行测试夹具行数按实际更新；方案与验收结论不变。2026-12-11 追认：⑨接受第 3 轮复审结论：blocker-1（QA/QP 别名可重试）接受为已知风险，维持“R 域不重试、其余重试”，后续重试策略调整时统一处理；blocker-3（无 trace 调用不挂 carrier）维持非目标；其余 7 项整改已复测确认。本轮 R2 清单 4 文件行数与登记计数 1→7 一并追认，行数按主干 merge-base 实际值修正 test_model_config_test_button.py 为 +32/−3，§十一补登死代码清理记录；error-pipeline.md 场景二示例输出已改为 retryable=true。方案与验收结论不变。
+- 确认日期：2026-12-15
+- 确认意见：无特殊意见，若必须更改上游代码，尽量少而集中，或者新增定制文件，然后导入到上游文件里。2026-12-08 追认：①R2 清单新增 2 行测试夹具——tests/foundation/i18n/_error_catalog_oracle_ids.py（+1）、tests/app/tui/screens/test_model_config_test_button.py（+5/−2）；②展示例外集（context_overflow / content_filtered / stream_truncated 保留模板，其余上游文案优先，方案 A）；③帧内 8 位码统一使用 error_code 字段。2026-12-08 重签（选项二）：④ACP hint 保持分类模板，上游文案只进展示消息，新增定制点 hint-behind-provider-text、acp-hint-keeps-template；⑤R2 行数按实际更新（display.py +59、acp/errors.py +22/−7、facts.py +10/−1、event_handlers.py +37/−11、observer.py +11、failures.py +2、test_model_config_test_button.py +7/−3、test_error_display.py +63/−1）；方案与验收结论不变。2026-12-09 追认：⑥TUI 错误/重试/子 Agent 暂停消息在 unified_code 非空时追加 (S00…)，ACP message/hint 与日志保持不变；新增定制点 tui-error-shows-unified-code。2026-12-10 追认：⑦R2 清单按实际快照修正，event_handlers.py 由 +37/−11 调整为 +46/−13；新增 on_queue_status 优先按 raw 中的统一码判定排队拒绝是否保留重试卡，复用 llm-status-code-adaptation:tui-keep-retry-card-on-retryable-rejection，不新增 marker；其余方案与验收结论不变。2026-12-10 追认：⑧govern R2/R3 门禁对账补登——4 个测试夹具的 `# AIxCoding gateway status v2:` 标记登记为定制点 test-unified-code-fixture、test-provider-text-kind、test-provider-text-msgid、test-rollback-renderer-code；R2 清单新增 tests/orchestration/engine/test_rollback_swap.py（+4/−1），3 行测试夹具行数按实际更新；方案与验收结论不变。2026-12-11 追认：⑨接受第 3 轮复审结论：blocker-1（QA/QP 别名可重试）接受为已知风险，维持“R 域不重试、其余重试”，后续重试策略调整时统一处理；blocker-3（无 trace 调用不挂 carrier）维持非目标；其余 7 项整改已复测确认。本轮 R2 清单 4 文件行数与登记计数 1→7 一并追认，行数按主干 merge-base 实际值修正 test_model_config_test_button.py 为 +32/−3，§十一补登死代码清理记录；error-pipeline.md 场景二示例输出已改为 retryable=true。方案与验收结论不变。2026-12-15 追认：⑩§十二 增补（包装异常链读取）方案通过：节点选择集中到 gateway_status.translate.gateway_node，流内识别与排队帧字段读取读同一节点，链上无网关节点时读顶层（与改动前逐字一致）；零上游改动；新增行为锚定 T24–T32，aixcoding/tests/llm 295 passed。独立复审 major-2 裁决：保留；minor-5 裁决：补一条链上门槛用例钉住现状。方案与验收结论不变。2026-12-15 追认：⑪§12.5 第 7 条与 test-plan T33（链上内层 err_code 宽松规则门槛用例，仅锚定现状、不放宽也不收紧）通过，签认后实施。
 
 > （R10）以上四栏由责任人本人填写，AI 不代填；本批次含 R2 改动，签认前不动上游代码。
 
@@ -285,3 +285,116 @@ HTTP 状态即真实值，`kind` 保持现行判定；`retryable` 由定制层�
 | minor（hunk 口径 / 重签表述 / R1 表缺失） | hunk 口径在 plan/verification 标明为 `git diff -U0`；R1 表已补；整改记录以本节为准。 |
 | minor（R2 行数） | `tests/app/tui/screens/test_model_config_test_button.py` 按主干 merge-base 的 `git diff --numstat` 实际值由 `+34/−3` 修正为 `+32/−3`。 |
 | minor（死代码清理） | `on_error` 的 `manual_settings_reload_*` 分支移除 `event.facts` 透传：该分支已与主干逐字一致，`_render_display_with_hint` 不再接收 facts，属死代码清理，不改变判定；有效透传点仍为 7 处（见 major-5）。 |
+
+## 十二、增补：包装异常链读取（2026-12-15，已签认）
+
+> 状态：**已确认**（责任人 2026-12-15 确认意见⑩）。本节由 AI 起草；顶部四栏由责任人本人填写，
+> AI 不代填、不改写（R10）。本节描述的代码与文档已随 `990bdf56` 提交并推送——**签认发生在提交之后**，
+> 该治理偏差如实记录在 `self-review.md` 与 `verification.md`。
+> 独立复审两项裁决（责任人 2026-12-15 选定）：**major-2 = 保留**这批防御性同源补全；
+> **minor-5 = 补一条链上门槛用例**钉住现状（见 §12.5 第 7 条 T33）。
+> T33 的 §12.5 增补与 `test-plan.md` T33 已由确认意见⑪ 签认，并于 2026-12-15 实施（纯测试增量，零生产代码改动）。
+> 承接：`05121b96`（PR #182 / #183，带外载体沿显式异常链挂载）。需求与验收见 `requirements.md` §8，
+> 管线现状见 `llm-status-code-adaptation/error-pipeline.md` §八。
+
+### 12.1 问题
+
+LLM 客户端在 `_service_error` 中把 SDK 失败包装为 `ChatClientException`
+（`service/llm/chat_completions/client.py`、`service/llm/openai_responses/client.py`），内层 SDK 异常保留在
+`__cause__` 与 `args[1]`（`inner_exception`）。网关字段（body、响应头、`status_code`、`code`、`message`）
+只存在于内层节点，因此任何"只读顶层异常"的读取点在包装下都会失明。
+
+`05121b96` 修好了带外一环（`attach_outband_failure` 沿显式链取节点并同时挂顶层）。同源的读取缺陷在另外两处存在：
+
+1. `gateway_status/translate.py::translate_gateway_failure` 只读顶层 `exc.body` → 包装下流内网关帧不被识别、不翻译；
+2. `llm_queue/queue_frames.py` 的 `_string_field` / `_body_dict` / `_trace_id` / `_exception_summary` 只读顶层 →
+   包装下拒绝通知的 `rejected` / `reject_message` / `traceId` / `raw` 丢失，`terminal_queue_rejection` 失明，
+   双卷日志摘要为空。
+
+**触发条件（独立复审 major-2 的核验结论，已如实记录）**：当前生产接线中 `guard_queue_frames` 包裹的是
+`aiter(sdk_stream)`，位于 `chat_completions/client.py::updates()` 的包装**之下**，因此流内识别与排队帧收到的是
+**裸 SDK 异常**；`openai_responses/client.py` 不接守卫。只有带外 `observer.py::ExchangeRecorder.failed`（`05121b96`）
+处于包装之上。故本增补是**防御性同源补全**：保证包装形态一旦变化（Responses 客户端接入守卫、上游
+`_service_error` 位置调整、任何把包装异常送入守卫的接线），流内与排队帧不会重演 `05121b96` 之前的失明。
+是否保留这批防御性改动属 R5（最小变更）范畴，**待责任人裁决**。
+
+### 12.2 方案：流内识别与排队帧共用**同一个**网关节点
+
+读取口径与分类器同源：复用 `foundation/errors/_walk.py::iter_explicit_graph`（前序；`__cause__`、`args` 中的异常、
+异常组成员；**不读 `__context__`**；遇到自身带 HTTP 响应状态的节点后不再向下）。
+节点选择集中在一个函数里：`translate` 与 `queue_frames` 都从它取节点，不各自遍历。带外的 `attach`
+（`05121b96`）保持其既有口径——按"响应头或 body 码"独立选节点（带外才需要读响应头），不经 `gateway_node`；
+在现网包装形态下两者指向同一内层节点。
+
+| 读取点 | 改动 |
+|---|---|
+| `gateway_status/translate.py` | 新增公开函数 `gateway_node(exc)`：沿显式链取第一个"body 命名了网关码"的节点；`_body_attr` 逐节点吞掉属性异常，整条链无法遍历时返回 `None`；`_gateway_body` 改为读该节点。码表裁决、carrier 挂载（`attach(error, failure)`，挂到返回的新 `ProviderResponseError` 上）不变 |
+| `gateway_status/attach.py` | `05121b96` 已落地，本节只记录：沿显式链取第一个带网关码的节点，carrier 同时挂该节点与顶层异常 |
+| `llm_queue/queue_frames.py` | 新增 `_reading_node(exc)`（`gateway_node` 命中则读该节点，**未命中则读 `exc` 本身**）与 `_field(exc, name, accept)`（只读这一个节点，属性异常吞为 `None`）；`_string_field` / `_body_dict` / `_trace_id` / `_exception_summary` 改用它，不再自行遍历链 |
+
+不变项：识别门槛（`_code_of` / `_body_code` 的网关码门槛与畸形码过滤）、码表与统一重试规则、carrier 结构、
+`failure_facts` / `failure_fields` / TUI 追码 / ACP 排队通知的实现；`_failure_codes` 仍只读传入对象顶层 carrier
+（两处调用传入的都是新构造对象，无需链读）。包装不得放宽门槛；链上无网关节点时排队帧读顶层，
+与改动前一致（除 `_exception_summary` 的 `status_code` 类型收紧外）。
+
+### 12.3 备选方案与否决理由
+
+| 备选 | 结论 | 理由 |
+|---|---|---|
+| A. 改上游 `foundation/errors/facts.py`，让它沿显式链读 carrier | **否决** | 需要上游改动（触发 R2/R10 审批与 R2 行数追认）；而现有挂载策略已覆盖真实路径：带外由 `attach_outband_failure` 挂顶层兜住，流内的 `ProviderResponseError` 自身即顶层 |
+| B. 只保留 `05121b96`，流内与排队帧不动 | **否决** | 同一缺陷在两条路径上仍可复现，管线上游与下游读取口径不一致，后续排查会被"为什么只有带外有码"误导 |
+| C. 在 `gateway_status` 内自建异常链遍历并被三处复用 | **否决** | 与 `05121b96`"复用 `iter_explicit_graph`、删除本地重复实现"相悖，会产生两套遍历语义 |
+| D. 在客户端 `_service_error` 处解包后再抛裸 SDK 异常 | **否决** | 触碰上游两个客户端文件、改变错误对象形态（影响既有调用方与测试），代价远大于读取侧修复 |
+| E. 给 `queue_frames` 单独加"先解包再读"的私有实现 | **否决** | 同 C；且 `queue_frames` 已依赖 `translate` 的识别结果，读取口径必须同源 |
+| F. 各读取点各自遍历链、各取"第一个通过类型守卫的字段"（首轮实现，独立复审 major-1） | **否决** | 多节点链上 `translate` 选"第一个命名网关码的 body"、而字段读取选"第一个 dict body"，会把外层非网关 body 当 `raw`、外层 `traceId` 当 `trace_id` 推给前端，与 carrier/翻译结论不一致；改为集中选节点（现方案） |
+
+→ 采用现方案：定制目录内三处读取点统一沿显式链，**零上游接触面**。
+
+### 12.4 R2 接触面与登记
+
+无。本增补不修改任何上游文件、不新增 marker、不新增登记行。`gen_customizations.py --strict` 在当前工作区
+仍 FAILED（72 error），但**全部**来自未跟踪的 `.workbuddy/pt-merged/**` 测试夹具目录；已跟踪树内 0 error。
+
+### 12.5 测试锚定（`aixcoding/tests/`，禁 mock 锚点）
+
+1. 流内（包装）：`translate_gateway_failure` 在 `ChatClientException(inner_exception=…) + __cause__` 下，
+   翻译结果的 `code` / `kind` / `retryable` / 网关原文 message、carrier 五字段、`failure_facts` 与未包装一致（T24）。
+2. 排队帧（包装）：`QUEUE_FULL` 仍翻译为可重试 `ProviderResponseError`，拒绝通知的
+   `rejected` / `reject_message` / `trace_id` / `raw` 与未包装一致（T25）；`QUEUE_TIMEOUT` 仍被判终态（T26）。
+3. 门槛（包装）：非网关 body（数字码 / `server_error`）在包装下仍不翻译、排队守卫仍原样透传包装异常（T27、T28）。
+4. 节点同源与遍历兜底：多节点链上翻译与通知取同一内层网关节点（T29）；外层 `body` 属性抛异常时仍读内层（T30）；
+   整条链无法遍历（外层 `status_code` 属性抛异常）时守卫原样抛出原异常、不产生新异常（T31）。
+5. 已知边界：外层节点自带 HTTP 状态时不再下钻，`translate_gateway_failure` 返回 `None`（T32，钉住
+   `iter_explicit_graph` 语义）。
+6. 回归：未包装输入行为零变化（既有 v1 / v2 网关用例与排队帧用例全绿，`aixcoding/tests/llm` 286 例基线不回归）。
+7. **门槛可达面（minor-5 裁决：补；确认意见⑪ 已签认，2026-12-15 已实施为 T33）**：包装链外层为非网关 body、
+   内层 body 以 `err_code` 携带**码表外任意非空串**（如 `{"err_code": "WHATEVER_UNKNOWN", "code": 502, …}`）时，
+   `translate_gateway_failure` 仍按既有宽松规则识别为网关失败（退化为数值 kind），且与**未包装同 body** 的翻译结果
+   （`code` / `kind` / `retryable` / carrier 五字段）逐字段一致——钉住"链扫描不改变 `err_code` 规则"这一现状，
+   防止以后被当作缺陷误改。**不放宽也不收紧门槛**，仅锚定现状。
+
+### 12.6 风险
+
+- 单节点属性抛异常：`gateway_node` 逐节点吞为 `None` 并继续（T30）；整条链无法遍历时返回 `None`，
+  调用方保持既有路径、**不产生新异常顶替原始失败**（T31）。
+- 早期停止（已知边界）：`iter_explicit_graph` 遇到自身带 HTTP 响应状态的节点不再向下，因此若某个包装复制了
+  `status_code` / `response`，其下的网关 body 读不到且**无日志**（T32 钉住现状）。当前 `ChatClientException`
+  只有 `args=(message, inner)`，不触发；触发时需改走 `attach` 侧或调整遍历策略，属待裁决项。
+- 门槛风险：包装下若把非网关 body 误识别为网关失败，会污染分类与重试——由 T27 / T28 钉住。
+  `_code_of` 对 `err_code` 接受任意非空串是**既有**宽松规则，链扫描把该规则的可达面扩大到内层节点（未新增规则）。
+- 诊断口径：`_exception_summary` 的 `type` 仍是外层类名，`status_code` / `code` / `message` / `body` 取读取节点，
+  属混合来源，仅影响 detail 卷日志；`status_code` 由原样透传收紧为"非 bool 的整数"（与 `attach._failure_for`
+  对齐），字符串 `status_code`（如 `"502"`）在新日志中为 `None`。
+- **选择盲区（PR #183 复审 finding-1，已知边界）**：`gateway_node` 只认 **body** 中的网关码。带外 contract B
+  仅靠 `x-csas-status-code` 响应头带码、body 不命名网关码时，`gateway_node` 返回 `None`，`_reading_node` 回落到
+  顶层 `ChatClientException`，其 `body` / `message` / `trace_id` 均为 `None`；包装下非网关失败的内层 `message`
+  同样读不到。**当前生产接线下守卫收到裸 SDK 异常（`_reading_node is exc` 恒真），该盲区不可达**，属防御性补全
+  自身的盲区、非现网缺陷。备选修复（未采纳）：`_reading_node` 回落到"第一个带 body 的显式节点"。
+- 未做真实网关 live E2E（沿用批次既有风险记录）；本机 Smart Test 与定制全量套件受既有 safe-delete /
+  环境问题阻断，见 `verification.md` 2026-12-15 节。
+
+### 12.7 非目标
+
+不改上游文件；不改识别门槛与码表；不改 carrier / 事实 / ACP / TUI / 日志口径；不改动 `05121b96` 的带外行为；
+不做桌面接口文档。
+
