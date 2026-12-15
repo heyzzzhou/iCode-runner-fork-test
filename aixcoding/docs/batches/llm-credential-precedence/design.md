@@ -140,6 +140,7 @@
 def is_internal_gateway(url: str | httpx.URL) -> bool:
     """该 URL 的 host 是否属于内网部署（tier / catalog / update / 回环）。"""
 
+
 def apply_credential_policy(request: httpx.Request, *, provider: str) -> None:
     """内网网关的凭据优先级：已登录用 profile 的 ``api_key``，未登录拒绝。"""
 ```
@@ -163,7 +164,8 @@ def apply_credential_policy(request: httpx.Request, *, provider: str) -> None:
 async def request_hook(request: httpx.Request) -> None:
     await _handle_request(request, provider=provider, model=model)
     from .credential_policy import apply_credential_policy
-    apply_credential_policy(request, provider=provider)   # 抛错即阻断（有意为之）
+
+    apply_credential_policy(request, provider=provider)  # 抛错即阻断（有意为之）
     stamp_client_headers(request)
 ```
 
