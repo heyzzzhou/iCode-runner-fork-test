@@ -412,6 +412,10 @@ def _coerce_version(catalog: ModelCatalog) -> str:
 CONTINUE_PROVIDER = "openai"
 CONTINUE_API_STYLE = API_STYLE_CHAT_COMPLETIONS
 CONTINUE_BASE_URL = "https://openrouter.ai/api/v1"
+#: ``chat_options`` written for a served model whose ``completionOptions.reasoning``
+#: is literal ``true``: the provider's thinking switch, as compact JSON matching the
+#: profile YAML.
+REASONING_CHAT_OPTIONS = '{"extra_body":{"think":true}}'
 
 
 def derive_profile_id(model: str) -> str:
@@ -462,8 +466,9 @@ def _positive_int(value: object) -> int:
 
 #: The server nests three options inside ``models[]`` entries while iCode
 #: keeps them as flat ``ModelProfile`` fields. Only these aliases are copied:
-#: everything else in the nested objects (notably ``completionOptions.reasoning``)
-#: has no consumer on this side and is deliberately left behind.
+#: everything else in the nested objects has no consumer on this side and is
+#: deliberately left behind (``completionOptions.reasoning`` is handled
+#: separately below).
 _CATALOG_NESTED_FIELDS: tuple[tuple[str, tuple[tuple[str, str], ...]], ...] = (
     ("completionOptions", (("maxTokens", "max_output_tokens"),)),
     ("capabilities", (("uploadImage", "vision"),)),
@@ -516,6 +521,10 @@ def translate_models_payload(payload: dict[str, Any]) -> dict[str, Any]:
             for source, target in aliases:
                 if source in nested:
                     item[target] = nested[source]
+        completion_options = entry.get("completionOptions")
+        if isinstance(completion_options, dict) and completion_options.get("reasoning") is True:
+            # Only a literal ``true`` turns on the provider's thinking switch.
+            item["chat_options"] = REASONING_CHAT_OPTIONS
         items.append(item)
 
     # The server's shape carries no version and no default: the caller

@@ -490,6 +490,7 @@ def test_translation_maps_nested_catalog_fields_and_ignores_decoys() -> None:
     assert item["max_output_tokens"] == 16000
     assert item["vision"] is True
     assert item["verify_ssl"] is False
+    assert item["chat_options"] == '{"extra_body":{"think":true}}'
     # The pre-existing top-level translation is unchanged.
     assert item["name"] == "GPT-4o mini"
     assert item["model_id"] == "openai/gpt-4o-mini"
@@ -511,6 +512,7 @@ def test_translation_maps_nested_catalog_fields_and_ignores_decoys() -> None:
     assert profile.max_output_tokens == 16000
     assert profile.vision is True
     assert profile.verify_ssl is False
+    assert profile.chat_options == '{"extra_body":{"think":true}}'
     assert profile.provider == "openai"
     assert not profile.api_key
 
@@ -553,10 +555,37 @@ def test_nested_catalog_blocks_with_missing_keys_keep_profile_defaults() -> None
     assert "vision" not in item
     assert "verify_ssl" not in item
     assert "reasoning" not in item
+    assert item["chat_options"] == '{"extra_body":{"think":true}}'
     profile = catalog_module.parse_catalog(payload).items[0]
     assert profile.max_output_tokens == DEFAULT_MAX_OUTPUT_TOKENS
     assert profile.vision is False
     assert profile.verify_ssl is True
+    assert profile.chat_options == '{"extra_body":{"think":true}}'
+
+
+@pytest.mark.parametrize("reasoning", [False, None, "true", 1, [], {}])
+def test_chat_options_written_only_for_literal_true_reasoning(reasoning: object) -> None:
+    """Only a JSON ``true`` turns on ``extra_body.think``; other values write nothing."""
+    payload = {
+        "models": [
+            {
+                "model": "openai/gpt-4o-mini",
+                "completionOptions": {"reasoning": reasoning},
+            }
+        ]
+    }
+    item = catalog_module.translate_models_payload(payload)["items"][0]
+    assert "chat_options" not in item
+    assert "extra_headers" not in item
+    assert catalog_module.parse_catalog(payload).items[0].chat_options == ""
+
+
+def test_chat_options_not_written_when_reasoning_is_absent() -> None:
+    """A payload without the reasoning flag keeps the profile's empty chat_options."""
+    payload = {"models": [{"model": "openai/gpt-4o-mini", "completionOptions": {}}]}
+    item = catalog_module.translate_models_payload(payload)["items"][0]
+    assert "chat_options" not in item
+    assert catalog_module.parse_catalog(payload).items[0].chat_options == ""
 
 
 def test_translated_profile_is_published_and_reloaded_with_the_three_fields(
@@ -573,6 +602,8 @@ def test_translated_profile_is_published_and_reloaded_with_the_three_fields(
     assert "max_output_tokens" in published
     assert "vision" in published
     assert "verify_ssl" in published
+    assert "chat_options" in published
+    assert "extra_headers" not in published
     assert "reasoning" not in published
 
     reloaded = load_profile_from_yaml(path)
@@ -580,6 +611,7 @@ def test_translated_profile_is_published_and_reloaded_with_the_three_fields(
     assert reloaded.max_output_tokens == 16000
     assert reloaded.vision is True
     assert reloaded.verify_ssl is False
+    assert reloaded.chat_options == '{"extra_body":{"think":true}}'
 
 
 def test_null_nested_value_falls_back_to_default_after_yaml_roundtrip(
