@@ -483,7 +483,7 @@ def _nested_catalog_payload() -> dict[str, Any]:
 
 
 def test_translation_maps_nested_catalog_fields_and_ignores_decoys() -> None:
-    """Three nested options reach their native profile keys; decoys do not."""
+    """Nested options (including reasoning → chat_options) reach profile keys; decoys do not."""
     payload = _nested_catalog_payload()
     item = catalog_module.translate_models_payload(payload)["items"][0]
 

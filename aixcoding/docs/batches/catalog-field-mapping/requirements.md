@@ -48,6 +48,11 @@ iCode 侧的 `translate_models_payload()`（`src/chrys/service/aixcoding/models/
 
 ## 验收标准
 
+> **2026-12-15 修订注记**：责任人新需求要求 `completionOptions.reasoning: true` 落盘为
+> `chat_options: '{"extra_body":{"think":true}}'`；本批次"reasoning 明确丢弃"的裁决 A 已被
+> PR #184 取代，见 `aixcoding/docs/madr/2026-12-15-model-catalog-reasoning-think.md`。原文保留
+> 为当时决策快照，属注记非方案变更，不触发重签。
+
 - [x] `translate_models_payload()` 对含三组嵌套块的 payload 产出
       `max_output_tokens=16000`、`vision=True`、`verify_ssl=False`。
 - [x] 经 `parse_catalog()` 得到的 `ModelProfile` 三个字段取值同上；
