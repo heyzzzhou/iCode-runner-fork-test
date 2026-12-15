@@ -90,12 +90,16 @@ R2 表、登记表（`tui-error-shows-unified-code` 计数 1→7）与 design �
 - [x] 独立 reviewer 第二轮复审（切换模型后的主会话只读复审）：代码 0 blocker / 0 major；
   文档 minor R2-1（"三处同源"表述过宽）、R2-2（草案/统计过期）已修订
 - [x] R2-3 已处理：责任人将 `model-queue-client/design.md` 确认日期恢复为 2026-12-04（该文件相对 HEAD 无改动）
-- [x] 提交前清理未跟踪文件：`mock_gateway.py`、`NUL`、`.workbuddy/`、`.codebuddy/`、`aixcoding/docs/pr/`、
-  `error-pipeline.md` 引用的两份草稿均未入提交（PR #183 独立复审核对 diff 无混入）
+- [x] 提交前核对未跟踪文件未入库：`mock_gateway.py`、`NUL`、`.workbuddy/`、`.codebuddy/`、`aixcoding/docs/pr/`、
+  `error-pipeline.md` 引用的两份草稿均未入提交（PR #183 独立复审核对 diff 无混入）；文件仍在工作区，未清理
 - [x] ty 的 linux / darwin 两平台补跑（三平台全绿）
 - [x] 干净工作区复跑 `gen_customizations.py --strict`：PR #183 独立复审在干净工作区取得 **OK**
   （161 行 / 248 marker / 0 error / 0 warning）；本机此前 72 error 已逐行复核全部来自未跟踪
   `.workbuddy/pt-merged/**` 夹具。
+- [x] PR #183 第二轮独立评审（HEAD `95e064b6`，维持 Approve）合并前 minor 已处置（2026-12-15）：minor-C
+  （`test-plan.md` 覆盖映射表）、minor-D（minor-8 状态同步）、minor-A 的仓库内部分（`verification.md` §9
+  自述更正）、finding-2 残留（`error-pipeline.md` §8.1）；详见 `verification.md` 第 10 节。PR 描述补列
+  评审闭环提交属 PR 侧动作，由责任人处理，完成后不回写仓库
 
 ## 挂起事项
 

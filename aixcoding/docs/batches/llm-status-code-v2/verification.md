@@ -452,7 +452,7 @@ All checks passed**；文档校验 **OK**（37 ADR / 61 design / 60 self-review�
 | minor-5：`_code_of` 对 `err_code` 接受任意非空串，链扫描扩大可达面 | 既有规则，未新增 | 记入 §8.2；是否补门槛用例待责任人裁决 |
 | minor-6："未包装零变化"的边界 | 已写明（PR #183 finding-2 再校准） | `requirements.md` §8.1.2 / §8.2.3：链上无网关节点时读顶层，与改动前一致；唯一收紧是 `_exception_summary` 的 `status_code` 只接受非 bool 整数 |
 | minor-7：文档统计与引用过期（137+/16-、289 passed、T 区间、`attach` 参数顺序、§8.2.3 映射） | 已更正 | 本节与相关文档已按最终快照更新 |
-| minor-8：工作区未跟踪文件（`mock_gateway.py`、`NUL`、`.workbuddy/`、`.codebuddy/`、`aixcoding/docs/pr/`、两份草稿） | 待清理 | 提交前必须排除，不得入提交 |
+| minor-8：工作区未跟踪文件（`mock_gateway.py`、`NUL`、`.workbuddy/`、`.codebuddy/`、`aixcoding/docs/pr/`、两份草稿） | 未入提交；工作区未清理 | 至 `95e064b6` 的 4 个提交 diff 均无混入（显式暂存路径）；文件仍在工作区，后续提交继续只暂存显式路径 |
 
 ### 6. 提交、推送与签认后复验（2026-12-15）
 
@@ -520,9 +520,12 @@ ty **三平台 All checks passed**；`check_docs.py` **OK**（37 ADR / 61 design
 - 评审人在干净工作区补得本会话一直缺失的证据：`gen_customizations.py --strict` → **OK**
   （161 行 / 248 marker / 0 error / 0 warning）；`tests/architecture -k "layer or tier"` → 228 passed。
   据此 `plan.md` 两项待办已勾选。
-- 合并前 minor（已处置）：
-  1. **minor-A**：PR #183 描述仍停留在第一个提交（只有 `attach.py` + 135 passed），需按三次提交补全——
-     本节给出可直接粘贴的完整描述文本，待责任人授权后更新 PR 描述。
+- 合并前 minor：
+  1. **minor-A**：PR #183 描述当时停留在第一个提交（只有 `attach.py` + 135 passed）。现状（2026-12-15 经
+     GitHub API 核对）：描述已更新为三提交版（`05121b96` / `990bdf56` / `edb196d4`，含 `translate.py` /
+     `queue_frames.py` 改动、T24–T33、major-2"防御性同源补全"定性、296 passed）。本条原写"本节给出可直接粘贴的
+     完整描述文本"与事实不符，已更正（见第 10 节）；评审闭环提交（`95e064b6` 及其后）的补列属 PR 侧动作，
+     由责任人处理，不在仓库留痕。
   2. **minor-B**：`plan.md` 清理未跟踪文件、干净工作区对账两项已勾选；"裁决待办处理方案"一节的
      粘贴文本已删除、状态改为"已裁决并闭环"。
 - 候选 finding（均不阻断，已留档/修订）：
@@ -537,6 +540,34 @@ ty **三平台 All checks passed**；`check_docs.py` **OK**（37 ADR / 61 design
   4. **finding-4**（`terminal_queue_rejection` 独立路径在包装下改动前后都读不到）：`test-plan.md` 覆盖矩阵
      后加注，仅记录。
 - 治理观察：R10 顺序偏差（先提交后签认）已由三份文档如实记录，评审裁决不阻断。
+
+### 10. PR #183 第二轮独立评审裁决与处置（2026-12-15）
+
+- 裁决：**维持 Approve**（HEAD `95e064b6`）；增量提交为纯文档 + 1 处 docstring，无逻辑变更，门禁复跑一致。
+- 合并前 minor 与候选 finding 的处置：
+
+| 项 | 处置 |
+|---|---|
+| minor-C（`test-plan.md` 覆盖映射被 blockquote 截断，T33 行脱表） | T33 行并回表内；finding-4 注记移到表后 |
+| minor-D（minor-8 行与 `plan.md` 状态不同步） | 第 5 节该行与 `plan.md` 待办统一为"未入提交；工作区未清理" |
+| minor-A（PR 描述 / 本文件第 9 节自述） | 第 9 节按 GitHub 现状更正；评审闭环提交的补列属 PR 侧动作，不在仓库留痕 |
+| finding-2 残留（`error-pipeline.md` §8.1 末条"逐字一致"） | 按 `design.md` §12.2 同口径校准 |
+| 同类补查（二审未列） | `error-pipeline.md` §八 用例引用 T23–T32 更正为 T23–T33 |
+
+- 核对：二审 minor-A 称"PR 描述仍是旧版"，与 GitHub 现状不符。经 GitHub API 核对（2026-12-15 11:59Z），
+  描述已是三提交版（`05121b96` / `990bdf56` / `edb196d4`，296 passed）；PR `updated_at`（11:51:35Z）
+  与二审提交时刻相同，此后未再变更。描述"改动"节未列 `95e064b6` 及其后的评审闭环提交。
+- 本轮仅改文档（4 个文件），未重跑测试。
+- 复验（文档改动后）：
+
+```bat
+uv run python aixcoding/tools/check_docs.py
+uv run python aixcoding/tools/check_docs.py --closure
+```
+
+结果：`check_docs.py` **OK**、`--closure` **OK**（37 ADR / 61 design / 60 self-review），与改动前基线一致；
+`git diff --check` 无告警。`test-plan.md` 覆盖映射经 markdown-it 复析：表格 13 行完整（末行为 T33），
+finding-4 注记为独立 blockquote。
 
 
 

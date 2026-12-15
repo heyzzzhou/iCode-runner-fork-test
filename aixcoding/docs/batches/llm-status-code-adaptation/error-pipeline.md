@@ -634,7 +634,7 @@ uv run python scripts/chrys_test.py --smart
 > 现状边界：当前生产接线里 `guard_queue_frames` 位于 `updates()` 的包装之下，流内识别与排队帧收到的是
 > **裸 SDK 异常**，只有带外 `observer.py::ExchangeRecorder.failed`（`05121b96`）处于包装之上；
 > 流内与排队两处因此是**防御性同源补全**（方案见 `llm-status-code-v2/design.md` §十二）。
-> 需求与验收见 `llm-status-code-v2/requirements.md` §8；用例见 `llm-status-code-v2/test-plan.md` T23–T32。
+> 需求与验收见 `llm-status-code-v2/requirements.md` §8；用例见 `llm-status-code-v2/test-plan.md` T23–T33。
 
 ### 8.1 读取口径：流内与排队帧集中选**一个**网关节点
 
@@ -647,7 +647,7 @@ uv run python scripts/chrys_test.py --smart
   现网包装形态下与 `gateway_node` 指向同一内层节点。
 - 包装不得放宽识别门槛：`_code_of` / `_body_code` 的网关码门槛与畸形码过滤照旧，
   只带数字 `code`、别家 provider 的 `error.code` 在包装下同样不翻译、不挂载体。
-- 链上没有任何网关节点时，排队帧读**顶层异常本身**（与改动前逐字一致）。
+- 链上没有任何网关节点时，排队帧读**顶层异常本身**（与改动前一致，除 `_exception_summary` 的 `status_code` 类型收紧外）。
 
 | 环节 | 位置 | 包装下的读取方式 |
 |---|---|---|
