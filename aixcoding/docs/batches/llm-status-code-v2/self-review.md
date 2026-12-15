@@ -87,7 +87,8 @@
 - 范围：把 `05121b96` 的"沿显式异常链读取"补齐到流内识别（`translate.py`）与排队帧字段读取
   （`queue_frames.py`）；方案草案见 `design.md` §十二，需求见 `requirements.md` §8。
 - 自审结论：未发现技术 blocker。
-  1. 口径同源：节点选择集中在 `gateway_status.translate.gateway_node`，三处读取点读同一节点，
+  1. 口径同源：节点选择集中在 `gateway_status.translate.gateway_node`，流内识别与排队帧读同一节点
+     （带外 `attach` 按既有口径独立选节点，见 `design.md` §12.2），
      不读 `__context__`，不复制遍历实现（与 `05121b96` 一致）。
   2. 门槛未放宽：包装下的非网关 body（数字码、`server_error`）仍不翻译、守卫仍原样透传，
      已由门槛用例 T27 / T28 钉住。
@@ -115,4 +116,76 @@
   3. 本机 Smart Test 与定制全量套件被既有 safe-delete 钩子打断，未取得失败清单，不作为通过证据；
   4. 独立 reviewer 第二轮复审未做；提交与推送未执行（逐条授权）。
 - 剩余风险：未做真实网关 live E2E；`05121b96` 的带外行为本轮未复测（仅回归其既有用例）。
+
+## 2026-12-15 责任人签认（确认意见⑩）与签认后复验
+
+- 签认：责任人于 2026-12-15 确认 `design.md` §十二（确认意见⑩）。`model-queue-client/design.md` 的确认日期
+  曾同步改为 2026-12-15，后经第二轮复审（R2-3）由责任人恢复为 2026-12-04。
+- 签认后复验（全部已执行）：
+  1. `uv run pytest aixcoding/tests/llm -q -n0` → **295 passed in 7.04s**
+  2. `uv run ruff check src/chrys/service/aixcoding/gateway_status src/chrys/service/aixcoding/llm_queue/queue_frames.py aixcoding/tests/llm` → **All checks passed**
+  3. `uv run ruff format --check <同上范围>` → **17 files already formatted**
+  4. `uv run ty check --error-on-warning --python-platform {win32,linux,darwin} <改动模块>` → **三平台 All checks passed**
+  5. `uv run python aixcoding/tools/check_docs.py` → **OK**（37 ADR / 61 design / 60 self-review）
+  6. `uv run python aixcoding/tools/gen_customizations.py --strict` → 仍 FAILED（72 ERROR），逐行复核
+     **全部**指向未跟踪 `.workbuddy/pt-merged/**` 夹具，非 `.workbuddy` 的 ERROR 数为 **0**
+- 治理偏差（如实记录）：代码与文档在 §十二 签认**之前**已随 `990bdf56` 提交并推送；违反 R10
+  "签认前不动代码"的顺序要求。后续批次须先签认再提交。
+- 未闭环项：
+  1. ~~确认意见⑩ 中 major-2 / minor-5 两项裁决占位符~~ —— 责任人已于 2026-12-15 填入（major-2 保留；minor-5 补 T33）；
+  2. 独立 reviewer 第二轮复审未做；
+  3. 干净工作区复跑 `gen_customizations --strict` 未做（已跟踪树内 0 error）；
+  4. 提交前清理未跟踪文件（`mock_gateway.py`、`NUL`、`.workbuddy/`、`.codebuddy/`、`aixcoding/docs/pr/`、两份草稿）；
+  5. 本机 Smart Test 与定制全量套件仍被 safe-delete 钩子打断，无失败清单，不作为通过证据。
+
+## 2026-12-15 两项裁决（责任人选定）与 T33 草案
+
+- 裁决：**major-2 = 保留**这批防御性同源补全（`990bdf56`，无代码改动）；**minor-5 = 补链上门槛用例 T33**。
+- AI 已执行（文档，无代码改动）：
+  1. `design.md` §十二 状态行记录两项裁决；§12.5 新增第 7 条（T33：链上内层 `err_code` 码表外非空串仍按既有
+     宽松规则识别，且与未包装同 body 逐字段一致——仅锚定现状，不放宽也不收紧）；
+  2. `test-plan.md` 新增 T33 行与覆盖映射，标注"待确认意见⑪ 签认后实施"；
+  3. `plan.md` 待办更新：裁决已定、T33 草案已起草、待⑪ 签认后再写测试。
+- 未执行（按裁决要求）：**T33 测试代码未写**——签认前不动代码（R10）。签认后实施并复跑
+  `aixcoding/tests/llm`、ruff、format、ty 三平台、`check_docs.py`。
+- 待责任人粘贴：确认意见⑩ 的两项裁决文本、确认意见⑪（T33 增补）。
+
+## 2026-12-15 T33 实施与复验（确认意见⑪ 签认后）
+
+- 责任人已把两项裁决写入确认意见⑩ 并追加确认意见⑪（签认 T33 增补），占位符已全部消除。
+- 实施：`aixcoding/tests/llm/test_gateway_status_v2.py::test_wrapped_inner_legacy_err_code_is_still_a_gateway_failure`
+  ——外层非网关 body + `__cause__` 内层 `{"err_code": "WHATEVER_UNKNOWN", "code": 502, …}`，
+  断言包装与未包装同 body 的 `code` / `kind` / `retryable` / carrier 五字段逐字段一致（仅锚定现状）。
+  **纯测试增量，零生产代码改动。**
+- 复验（全部已执行）：
+  1. `uv run pytest aixcoding/tests/llm -q -n0` → **296 passed in 6.52s**
+  2. `uv run ruff check src/chrys/service/aixcoding/gateway_status src/chrys/service/aixcoding/llm_queue/queue_frames.py aixcoding/tests/llm` → **All checks passed**
+  3. `uv run ruff format --check <同上范围>` → **17 files already formatted**
+  4. `uv run ty check --error-on-warning --python-platform {win32,linux,darwin} <改动模块>` → **三平台 All checks passed**
+  5. `uv run python aixcoding/tools/check_docs.py` → **OK**（37 ADR / 61 design / 60 self-review）
+- 未闭环项：独立 reviewer 第二轮复审；干净工作区复跑 `gen_customizations --strict`；
+  未跟踪文件清理；本机 Smart Test 与定制全量套件仍被 safe-delete 钩子打断，无失败清单。
+
+## 2026-12-15 第二轮独立复审（切换模型后的主会话，只读复审）
+
+- 评审：切换模型后的主会话，只读复审（先复审、后由主会话修订文档），覆盖提交 `990bdf56` 与其后的
+  未提交改动（签认记录、T33）。
+- 结论：**代码 0 blocker / 0 major**；文档 2 项 minor（已修订）+ 1 项治理观察（待责任人处理）。
+- 独立复跑：`aixcoding/tests/llm` **296 passed**；只读探针（不写字节码）逐项核验：
+  1. 循环显式链（`a.__cause__=b`、`b.__cause__=a`）遍历终止且仍选中网关节点；
+  2. 多节点链上 `_reading_node` 指向内层网关节点、`_exception_summary` 取该节点 body；
+  3. T33 现状：码表外 `err_code` + 数值 502 的 body 在未包装下被识别为 `server_error` / 可重试
+     （与包装下一致，由 T33 钉住）；
+  4. 链上无网关节点时 `_reading_node` 返回异常本身（与改动前逐字一致）；
+  5. 仅靠 `args[1]`（无 `__cause__`）的 `ChatClientException` 仍能选到内层网关节点。
+- 文档 minor（已修订）：
+  1. **R2-1 表述过宽**：`design.md` §12.2、`error-pipeline.md` §8.1、`self-review.md` 曾写"三处读取点都从
+     `gateway_node` 取节点、不各自遍历"，但带外 `attach.py` 实际按"响应头或 body 码"独立选节点、不经
+     `gateway_node`。已改为"流内识别与排队帧共用 `gateway_node`；`attach` 保持既有口径"。
+  2. **R2-2 文档过期**：`verification.md` 仍写"§十二草案待签认"与"`538 insertions`"（提交 `990bdf56` 实际
+     616/−18）；`requirements.md` §8 标题仍写"草案待签认"。均已更正为已签认与实际数字。
+- 治理观察（已由责任人处理）：
+  - **R2-3**：`model-queue-client/design.md` 的确认日期曾由 2026-12-04 改为 2026-12-15 而确认意见未变。
+    责任人已选择恢复原日期 2026-12-04，该文件相对 HEAD 无改动；`queue_frames.py` 的读取口径变更
+    以 `llm-status-code-v2/design.md` §十二（确认意见⑩ / ⑪）为签认依据。
 

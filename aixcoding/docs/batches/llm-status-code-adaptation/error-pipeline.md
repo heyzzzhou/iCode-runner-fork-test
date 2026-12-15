@@ -636,13 +636,15 @@ uv run python scripts/chrys_test.py --smart
 > 流内与排队两处因此是**防御性同源补全**（方案见 `llm-status-code-v2/design.md` §十二）。
 > 需求与验收见 `llm-status-code-v2/requirements.md` §8；用例见 `llm-status-code-v2/test-plan.md` T23–T32。
 
-### 8.1 读取口径：集中选**一个**网关节点，三处同源
+### 8.1 读取口径：流内与排队帧集中选**一个**网关节点
 
 - 遍历实现统一复用 `foundation/errors/_walk.py::iter_explicit_graph`（前序；`__cause__`、`args` 中的异常、
   异常组成员；**不读 `__context__`**；遇到自身带 HTTP 响应状态的节点后不再向下）。
 - 节点选择集中在 `gateway_status/translate.py::gateway_node(exc)`：沿显式链取**第一个"body 命名了网关码"**的节点；
   单个节点的属性异常逐节点吞掉（`_body_attr`），整条链无法遍历时返回 `None`（R9 降级，调用方保持既有路径）。
-  三处读取点都从它取节点，**不各自遍历**，因此翻译、carrier 与排队通知不可能描述两个不同的 body。
+  流内识别与排队帧字段读取都从它取节点，**不各自遍历**，因此翻译、carrier 与排队通知不可能描述两个不同的 body。
+  带外的 `attach`（`05121b96`）不经 `gateway_node`：它按"响应头或 body 码"独立选节点（带外才需要读响应头），
+  现网包装形态下与 `gateway_node` 指向同一内层节点。
 - 包装不得放宽识别门槛：`_code_of` / `_body_code` 的网关码门槛与畸形码过滤照旧，
   只带数字 `code`、别家 provider 的 `error.code` 在包装下同样不翻译、不挂载体。
 - 链上没有任何网关节点时，排队帧读**顶层异常本身**（与改动前逐字一致）。

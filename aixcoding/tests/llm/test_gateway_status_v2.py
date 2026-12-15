@@ -657,6 +657,37 @@ def test_wrapped_non_gateway_body_is_not_translated() -> None:
     assert translate_gateway_failure(exc) is None
 
 
+def test_wrapped_inner_legacy_err_code_is_still_a_gateway_failure() -> None:
+    """Chain scanning leaves the ``err_code`` rule as it is: an unknown legacy code still reads as one."""
+    body = {"err_code": "WHATEVER_UNKNOWN", "code": 502, "message": "上游服务调用失败", "traceId": "trace-unknown"}
+    plain = translate_gateway_failure(_Bare(body))
+    inner = _Bare(body)
+    outer = _Bare({"code": 400, "message": "outer said no", "traceId": "outer-trace"})
+    outer.__cause__ = inner
+    wrapped = translate_gateway_failure(outer)
+
+    assert plain is not None
+    assert wrapped is not None
+    assert (wrapped.code, wrapped.retryable, str(wrapped.kind)) == (plain.code, plain.retryable, str(plain.kind))
+    plain_carrier = read(plain)
+    wrapped_carrier = read(wrapped)
+    assert plain_carrier is not None
+    assert wrapped_carrier is not None
+    assert (
+        wrapped_carrier.status,
+        wrapped_carrier.err_code,
+        wrapped_carrier.unified_code,
+        wrapped_carrier.trace_id,
+        wrapped_carrier.retryable,
+    ) == (
+        plain_carrier.status,
+        plain_carrier.err_code,
+        plain_carrier.unified_code,
+        plain_carrier.trace_id,
+        plain_carrier.retryable,
+    )
+
+
 def test_a_node_with_its_own_http_status_is_not_descended() -> None:
     """The classifier's walk stops below a node that answered HTTP, so its gateway body stays unread."""
     inner = _Bare({"code": 408, "error_code": "S00UP001", "message": "模型请求超时"})
