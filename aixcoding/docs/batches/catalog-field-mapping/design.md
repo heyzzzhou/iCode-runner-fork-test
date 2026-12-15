@@ -37,7 +37,12 @@
   `parse_catalog()` 的 `allowed = _profile_field_names()` 一概不动。
 - 按下方冻结契约补齐 `config_new.json` 的三组嵌套块，作为契约夹具。
 - **零上游文件接触**：改动只在 `src/chrys/service/aixcoding/`（定制包）与
-  `aixcoding/`（自有目录）。R2 清单为空、R3 无 marker、R13 零新增豁免。
+ `aixcoding/`（自有目录）。R2 清单为空、R3 无 marker、R13 零新增豁免。
+
+> **2026-12-15 修订注记**：责任人新需求要求 `completionOptions.reasoning: true` 落盘为
+> `chat_options: '{"extra_body":{"think":true}}'`；上文“reasoning → 丢弃（不动）”的裁决 A 已被
+> PR #184 取代，见 `aixcoding/docs/madr/2026-12-15-model-catalog-reasoning-think.md`。原文保留
+> 为当时签认快照，属注记非方案变更，不触发重签。
 
 ### 冻结的后端契约（本批约定，内联于本文档）
 

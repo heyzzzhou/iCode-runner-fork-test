@@ -105,13 +105,13 @@ payload 形状是**服务端自己的**，不是 iCode 的 `ModelProfile`。包�
 | `apiBase` | `base_url` | 缺省时回落 `CONTINUE_BASE_URL` |
 | `contextLength` | `max_context_tokens` | 只接受正数 |
 | `completionOptions.maxTokens` | `max_output_tokens` | 运行时折为请求 `max_tokens` |
+| `completionOptions.reasoning`（仅字面 `true`） | `chat_options` = `'{"extra_body":{"think":true}}'` | 深度思考开关；其他值/缺失不写 |
 | `capabilities.uploadImage` | `vision` | 模型配置的 Vision 开关 |
 | `requestOptions.verifySsl` | `verify_ssl` | httpx 的 `verify`；样例取 `false` 便于观测 |
 | `provider` / `api_style` | 写死 | 下发模型统一走 OpenRouter 兼容链路 |
 
-`completionOptions.reasoning`、顶层 `aa`、嵌套块整块、`apiKey` / `api_key`
-**都不进入 profile**：iCode 侧没有布尔思考开关（深度思考走 `chat_options` 的
-厂商参数），服务端也不下发凭据；凭据在发消息时按 `base_url` 注入
+顶层 `aa`、嵌套块整块、`apiKey` / `api_key` **都不进入 profile**：
+服务端不下发凭据，凭据在发消息时按 `base_url` 注入
 （`service/llm/clients.py`）。三个嵌套块不是对象时整块跳过，缺子键则该字段
 取 `ModelProfile` 默认值。
 

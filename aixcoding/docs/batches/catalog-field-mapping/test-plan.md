@@ -32,6 +32,11 @@
 > 落盘一项已新建 `apply_catalog` + `load_profile_from_yaml()` 用例，
 > 未复用既有夹具；实测结果见 `verification.md` 实施节。
 
+> **2026-12-15 修订注记**：责任人新需求要求 `completionOptions.reasoning: true` 落盘为
+> `chat_options: '{"extra_body":{"think":true}}'`；本批次"reasoning 明确丢弃"的裁决 A 已被
+> PR #184 取代，见 `aixcoding/docs/madr/2026-12-15-model-catalog-reasoning-think.md`。原文保留
+> 为当时决策快照，属注记非方案变更。
+
 ## 异常与降级路径
 
 - 嵌套块不是 dict（数组/字符串/null）→ 跳过该块，三个字段取默认值，
