@@ -22,6 +22,8 @@ from __future__ import annotations
 import logging
 from typing import Any
 
+from chrys.foundation.errors import iter_explicit_graph
+
 from .carrier import GatewayFailure, attach, read
 from .codes import is_gateway_code, is_unified_code_shape, is_unknown_unified_code, unified_code_of, verdict_for
 from .outband import header_code
@@ -38,39 +40,70 @@ def attach_outband_failure(exc: BaseException) -> None:
 
     A carrier already attached (an in-band translation ran first) is never
     overwritten: the first, more specific verdict wins.
+
+    The LLM client wraps SDK failures in a ``ChatClientException`` (cause and
+    inner exception kept on the explicit chain), so the gateway fields are read
+    from the first explicit node that carries them. The carrier goes on both
+    that node (``classify_error`` reads the retry verdict off ``signal.source``)
+    and *exc* itself (``failure_facts`` reads the top-level exception).
     """
     try:
         if read(exc) is not None:
             return
-        response = getattr(exc, "response", None)
-        status = getattr(exc, "status_code", None)
-        numeric = status if isinstance(status, int) and not isinstance(status, bool) else None
-        code = header_code(getattr(response, "headers", None)) or _body_code(getattr(exc, "body", None))
-        if code is None:
+        nodes = list(iter_explicit_graph(exc))
+        for node in nodes:
+            existing = read(node)
+            if existing is not None:
+                attach(exc, existing)
+                return
+        for node in nodes:
+            found = _failure_for(node)
+            if found is None:
+                continue
+            failure, code, numeric = found
+            for target in (exc, node):
+                if read(target) is None:
+                    attach(target, failure)
+            _detail_logger.warning(
+                "网关带外失败挂载：status=%s code=%s errCode=%s traceId=%s",
+                failure.status,
+                failure.unified_code,
+                failure.err_code or "-",
+                failure.trace_id,
+            )
+            if is_unknown_unified_code(code):
+                _detail_logger.warning("网关未知状态码：code=%s status=%s", code, numeric)
             return
-        verdict = verdict_for(code, numeric)
-        unified_code = verdict.unified_code or unified_code_of(code)
-        attach(
-            exc,
-            GatewayFailure(
-                status=verdict.status,
-                err_code=verdict.err_code,
-                trace_id=_trace_id(getattr(exc, "body", None)),
-                unified_code=unified_code,
-                retryable=verdict.retryable,
-            ),
-        )
-        _detail_logger.warning(
-            "网关带外失败挂载：status=%s code=%s errCode=%s traceId=%s",
-            verdict.status,
-            unified_code,
-            verdict.err_code or "-",
-            _trace_id(getattr(exc, "body", None)),
-        )
-        if is_unknown_unified_code(code):
-            _detail_logger.warning("网关未知状态码：code=%s status=%s", code, numeric)
     except Exception:
         _detail_logger.debug("网关带外挂载失败，异常保持原样", exc_info=True)
+
+
+def _failure_for(node: BaseException) -> tuple[GatewayFailure, str, int | None] | None:
+    """The carrier, raw code and numeric status that *node* names, or ``None``."""
+    response = getattr(node, "response", None)
+    body = getattr(node, "body", None)
+    code = header_code(getattr(response, "headers", None)) or _body_code(body)
+    if code is None:
+        return None
+    status = getattr(node, "status_code", None)
+    numeric = status if isinstance(status, int) and not isinstance(status, bool) else None
+    if numeric is None:
+        response_status = getattr(response, "status_code", None)
+        if isinstance(response_status, int) and not isinstance(response_status, bool):
+            numeric = response_status
+    verdict = verdict_for(code, numeric)
+    unified_code = verdict.unified_code or unified_code_of(code)
+    return (
+        GatewayFailure(
+            status=verdict.status,
+            err_code=verdict.err_code,
+            trace_id=_trace_id(body),
+            unified_code=unified_code,
+            retryable=verdict.retryable,
+        ),
+        code,
+        numeric,
+    )
 
 
 def _body_code(body: Any) -> str | None:

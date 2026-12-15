@@ -25,6 +25,7 @@ from chrys.foundation.models.failures import FailureFacts
 from chrys.service.aixcoding.gateway_status import (
     CARRIER_ATTRIBUTE,
     GatewayFailure,
+    append_unified_code,
     attach_outband_failure,
     read,
     retryable_rejection,
@@ -571,6 +572,42 @@ def test_exchange_recorder_failed_attaches_outband_carrier_end_to_end() -> None:
         True,
         "trace-recorder-up001",
     )
+
+
+def test_exchange_recorder_failed_attaches_through_chat_client_wrapper() -> None:
+    """The LLM client wraps SDK status failures; the carrier must still reach facts and TUI copy."""
+    from chrys.kernel.exceptions import ChatClientException
+    from chrys.service.llm.observer import ExchangeRecorder
+
+    inner = _api_status_error("S00RZ999", 502, "trace-wrapped")
+    exc = ChatClientException("Chat Completions request failed", inner_exception=inner)
+    exc.__cause__ = inner
+
+    recorder = ExchangeRecorder(trace=SimpleNamespace(), owned=False)
+    recorder.failed(exc)
+
+    carrier = read(exc)
+    assert carrier is not None
+    assert (carrier.status, carrier.err_code, carrier.unified_code, carrier.trace_id, carrier.retryable) == (
+        502,
+        "",
+        "S00RZ999",
+        "trace-wrapped",
+        False,
+    )
+    # classify_error reads the retry verdict off the inner SDK node (signal.source).
+    assert read(inner) == carrier
+
+    classified = classify_error(exc)
+    assert str(classified.kind) == "server_error"
+    assert (classified.retryable, classified.transient) == (False, False)
+
+    facts = failure_facts(exc)
+    assert facts is not None
+    assert (facts.err_code, facts.unified_code, facts.status_code, facts.retryable) == (None, "S00RZ999", 502, False)
+    fields = failure_fields(facts, None, None)
+    assert (fields["errorCode"], fields["httpStatus"], fields["requestId"]) == ("S00RZ999", 502, "trace-wrapped")
+    assert append_unified_code("身份验证未通过，请重新登录。", facts) == "身份验证未通过，请重新登录。(S00RZ999)"
 
 
 def test_outband_attach_maps_legacy_code_to_unified(detail_records: list[Any]) -> None:
