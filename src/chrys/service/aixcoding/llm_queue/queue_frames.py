@@ -54,7 +54,12 @@ from pydantic import BaseModel
 
 from chrys.foundation.errors import ProviderResponseError
 from chrys.kernel import report_wire_progress
-from chrys.service.aixcoding.gateway_status import read, translate_gateway_failure, unified_code_of_body
+from chrys.service.aixcoding.gateway_status import (
+    gateway_node,
+    read,
+    translate_gateway_failure,
+    unified_code_of_body,
+)
 from chrys.service.llm.chat_completions.reasoning import REASONING_FIELDS
 
 if TYPE_CHECKING:
@@ -257,10 +262,12 @@ def _exception_summary(exc: BaseException) -> str:
     return _preview(
         {
             "type": type(exc).__name__,
-            "status_code": getattr(exc, "status_code", None),
+            "status_code": _field(
+                exc, "status_code", lambda value: isinstance(value, int) and not isinstance(value, bool)
+            ),
             "code": _string_field(exc, "code"),
             "message": _string_field(exc, "message"),
-            "body": getattr(exc, "body", None),
+            "body": _body_dict(exc),
         }
     )
 
@@ -509,24 +516,40 @@ def terminal_queue_rejection(exc: BaseException) -> ProviderResponseError | None
     return ProviderResponseError(code, message, retryable=False)
 
 
-def _string_field(exc: BaseException, name: str) -> str | None:
+def _reading_node(exc: BaseException) -> BaseException:
+    """The one node the guard reads gateway fields from.
+
+    ``gateway_status.gateway_node`` picks it: the first explicit node whose body
+    names a gateway code — the node ``translate_gateway_failure`` translates — or
+    *exc* itself when the chain names none, which keeps a non-gateway failure
+    reading exactly what it read before.
+    """
+    node = gateway_node(exc)
+    return exc if node is None else node
+
+
+def _field(exc: BaseException, name: str, accept: Callable[[object], bool]) -> Any:
+    """The reading node's *name* attribute when *accept* takes it, else ``None``."""
     try:
-        value = getattr(exc, name, None)
+        value = getattr(_reading_node(exc), name, None)
     except Exception:
         return None
-    return value if isinstance(value, str) else None
+    return value if accept(value) else None
+
+
+def _string_field(exc: BaseException, name: str) -> str | None:
+    return _field(exc, name, lambda value: isinstance(value, str))
 
 
 def _body_dict(exc: BaseException) -> dict[str, Any] | None:
     """The gateway's own body dict an exception carries, for verbatim forwarding."""
-    body = getattr(exc, "body", None)
-    return body if isinstance(body, dict) else None
+    return _field(exc, "body", lambda value: isinstance(value, dict))
 
 
 def _trace_id(exc: BaseException) -> str | None:
     """The gateway rejection body's ``traceId``, when the exception carries the body."""
-    body = getattr(exc, "body", None)
-    if not isinstance(body, dict):
+    body = _body_dict(exc)
+    if body is None:
         return None
     value = body.get("traceId")
     return value if isinstance(value, str) and value else None

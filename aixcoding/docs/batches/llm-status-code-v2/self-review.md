@@ -80,3 +80,39 @@
 - 最终验证：相关定制套件 **267 passed**；上游回归 **806 passed**；分层守卫 **223 passed**；Ruff/Format/Ty 三平台/登记对账/文档 closure 全部通过。
 - 收尾复审仅余 `plan.md` R2 计数描述过时 1 个文档 minor，已改为以 `design.md` 当前 R2 表为准。
 - 剩余风险：完整 Smart Test 仍受既有 `internal_installer` 与 safe-delete 环境问题阻断；未做真实网关 live E2E；`RA004=404` 与 `QQ005=502` 为已签认暂定值。
+
+## 2026-12-15 包装异常链增补自审（AI 自审）
+
+- 开发：CodeBuddy 主会话（本轮单会话实施，未拆分子智能体）。
+- 范围：把 `05121b96` 的"沿显式异常链读取"补齐到流内识别（`translate.py`）与排队帧字段读取
+  （`queue_frames.py`）；方案草案见 `design.md` §十二，需求见 `requirements.md` §8。
+- 自审结论：未发现技术 blocker。
+  1. 口径同源：节点选择集中在 `gateway_status.translate.gateway_node`，三处读取点读同一节点，
+     不读 `__context__`，不复制遍历实现（与 `05121b96` 一致）。
+  2. 门槛未放宽：包装下的非网关 body（数字码、`server_error`）仍不翻译、守卫仍原样透传，
+     已由门槛用例 T27 / T28 钉住。
+  3. 遍历健壮性：单节点属性异常被跳过（T30）、整链不可遍历时不顶替原始失败（T31）。
+  4. 未包装行为零变化：`aixcoding/tests/llm` **295 passed**（286 基线 + 新增 9 例）。
+  5. 静态门禁：ruff check / ruff format / ty（win32、linux、darwin 三平台，针对改动模块）全绿；
+     `check_docs.py` OK。
+
+## 2026-12-15 独立复审（首轮，`verifier` 只读）与整改
+
+- 评审：CodeBuddy `verifier`，只读独立复审（未修改任何文件）。
+- 结论：**无 blocker**，2 major / 8 minor；代码层面"有条件通过"，文档/签认层面"暂不可签认"。
+- 整改（本轮已完成）：
+  1. major-1（选节点口径分叉）→ 集中到 `gateway_node`，排队帧读同一节点、未命中读顶层；新增 T29。
+  2. major-2（问题陈述与现网接线不符）→ 文档改为"防御性同源补全 + 触发条件"；**是否保留待责任人裁决**。
+  3. minor-1 / minor-2（属性与遍历兜底）→ `_body_attr` + 整链 `try`；新增 T30、T31。
+  4. minor-3（早期停止未钉住）→ 新增 T32，并在 `design.md` §12.6 / `error-pipeline.md` §8.2 记为已知边界。
+  5. minor-4 / minor-6 / minor-7（诊断口径、零变化边界、文档统计与引用）→ 均已修订。
+- 仍待责任人裁决：major-2（保留这批防御性改动还是回退）、minor-5（是否为 `err_code` 宽松规则补链上门槛用例）、
+  minor-8（提交前清理未跟踪文件：`mock_gateway.py`、`NUL`、`.workbuddy/`、`.codebuddy/`、`aixcoding/docs/pr/`、两份草稿）。
+- 治理项（未闭环，如实记录）：
+  1. `design.md` §十二 为**草案**，顶部四栏未填、未签认（R10）；
+  2. `gen_customizations.py --strict` 仍 FAILED，72 个 error 已逐行复核全部来自未跟踪的
+     `.workbuddy/pt-merged/**` 夹具，已跟踪树内 0 error；需干净工作区复跑留正式证据；
+  3. 本机 Smart Test 与定制全量套件被既有 safe-delete 钩子打断，未取得失败清单，不作为通过证据；
+  4. 独立 reviewer 第二轮复审未做；提交与推送未执行（逐条授权）。
+- 剩余风险：未做真实网关 live E2E；`05121b96` 的带外行为本轮未复测（仅回归其既有用例）。
+

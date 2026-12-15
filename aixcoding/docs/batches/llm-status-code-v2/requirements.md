@@ -101,3 +101,40 @@
 3. 6.4 示例的 `error.code: 500` 与表格"上游 HTTP 码"、附 4.3"500 固定值"三者不一致。
 4. ~~`S00QQ005`（`QUEUE_CONTINUATION_ERROR`）"未归码"：无数值状态时是否仍按 502 处理？~~ —— 已裁决：按 502 / `SERVER_ERROR`，2026-12-10 起按非 R 规则可重试。
 5. ~~网关统一 500 是否也覆盖排队被拒与 `/cancel`~~ —— 已由责任人确认：**不统一 500**，现状即真实状态。
+
+## 8. 包装异常下的网关失败识别（2026-12-15 增补；方案正文见 `design.md` §十二，草案待签认）
+
+> 背景：PR #182 / #183（提交 `05121b96`）修复了**带外**载体在 `ChatClientException` 包装下丢失 8 位码的问题。
+> 同一读取缺陷在**流内识别**与**排队帧字段读取**两条路径上同样存在：LLM 客户端把 SDK 失败包进
+> `ChatClientException`（内层异常保留在 `__cause__` 与 `args[1]`）后，只读顶层异常的读取点全部失明。
+> 本增补把这两条路径补齐为"沿显式异常链读取"，使包装与未包装两种输入的行为逐字一致。
+>
+> **触发条件说明（独立复审 major-2，已如实修订）**：当前生产接线中，`guard_queue_frames` 包裹的是
+> `aiter(sdk_stream)`，位于 `updates()` 的包装**之下**，因此流内识别与排队帧实际收到的是**裸 SDK 异常**；
+> 只有带外 `observer.py::ExchangeRecorder.failed → attach_outband_failure`（`05121b96`）处于包装之上。
+> 本增补因此属于**防御性同源补全**：它保证"若包装形态变化（Responses 客户端接入守卫、上游 `_service_error`
+> 位置调整、任何把包装异常送入守卫的接线）时流内与排队帧不会重演 `05121b96` 之前的失明"。
+> 是否保留这批防御性改动属 R5（最小变更）范畴，**待责任人裁决**。
+
+### 8.1 需求
+
+1. 网关失败被 `ChatClientException`（或任何保留显式链的包装）包裹时，状态码管线的每一环都必须与未包装时一致：
+   流内识别 → 码表裁决 → carrier → 分类 `retryable` 覆盖 → `failure_facts` → ACP 字段 → TUI 追码 →
+   排队拒绝通知（`rejected` / `reject_message` / `traceId` / `raw`）→ 双卷日志。
+2. 读取口径与分类器同源，且**只选一个节点**：沿**显式**链（`__cause__`、`args` 中的异常、异常组成员）前序查找
+   第一个"body 命名了网关码"的节点（`gateway_status.translate.gateway_node`），流内识别与排队帧字段读取
+   都从这一个节点读，绝不读 `__context__`，不越过已有 HTTP 响应的节点继续向下
+   （复用 `foundation.errors.iter_explicit_graph`，不复制遍历实现）；链上没有任何网关节点时，
+   排队帧退回读顶层异常本身，保持非网关路径的既有行为。
+3. 包装不得放宽识别门槛：只带数字 `code`、别家 provider 的 `error.code`、畸形 `S00…` 串在包装下仍不翻译、不挂载体。
+4. 上游接触面保持为零：本增补只改定制目录内文件，不改任何上游文件。
+
+### 8.2 验收标准
+
+1. 包装场景下 `translate_gateway_failure` 的翻译结果（`code` / `kind` / `retryable` / 网关原文 message）与 carrier 五字段
+   与未包装一致，`failure_facts` / `failure_fields` 输出随之一致。
+2. 包装场景下排队拒绝仍按网关原码通知前端：`rejected`、`reject_message`、`trace_id`、`raw` 与未包装一致；
+   `terminal_queue_rejection` 在包装下仍识别终态码并保留网关原文；多节点链上翻译与通知取**同一个**网关节点。
+3. 未包装输入的行为零变化：既有回归用例全绿（`aixcoding/tests/llm` 286 例基线不回归）。
+4. 差异面只落在 `src/chrys/service/aixcoding/**` 与 `aixcoding/tests/**`。
+5. 遍历健壮性：单个节点属性抛异常时被跳过；整条链无法遍历时不得用新异常顶替原始失败。

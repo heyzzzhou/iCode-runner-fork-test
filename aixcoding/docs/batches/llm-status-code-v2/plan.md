@@ -74,8 +74,28 @@ R2 表、登记表（`tui-error-shows-unified-code` 计数 1→7）与 design �
 - [x] R2 行数修正重新签认（确认意见⑦）
 - [x] `verifier` 最终增量复审（0 blocker）
 - [ ] 提交（逐条授权，不推送）
+- [x] 2026-12-15 增补（包装异常链补全，接 `05121b96`）：`requirements.md` §8、`test-plan.md` T24–T32、
+  `verification.md` 2026-12-15 节、`llm-status-code-adaptation/error-pipeline.md` §八 已落盘；
+  `aixcoding/tests/llm` 295 passed、ruff / format / ty 三平台 / `check_docs.py` 通过
+- [x] `design.md` §十二 草案已起草（读取口径 + 备选方案对比 + R2 接触面 + 测试锚定 + 风险 + 非目标）
+- [x] `self-review.md` 追加本轮 AI 自审（2026-12-15）
+- [x] 独立 reviewer 首轮复审（`verifier` 只读）：无 blocker，2 major / 8 minor；major-1、minor-1/2/3/4/6/7 已整改
+- [ ] 责任人裁决 major-2：保留这批**防御性**同源补全，还是按 R5 最小变更回退（现网守卫收到的是裸 SDK 异常）
+- [ ] 责任人裁决 minor-5：是否为 `_code_of` 对 `err_code` 的既有宽松规则补"链上内层"门槛用例
+- [ ] `design.md` §十二 由责任人签认（顶部四栏由责任人本人填写，AI 不代填；R10）
+- [ ] 独立 reviewer 第二轮复审（整改后）
+- [ ] 提交前清理未跟踪文件（`mock_gateway.py`、`NUL`、`.workbuddy/`、`.codebuddy/`、`aixcoding/docs/pr/`、
+  `error-pipeline.md` 引用的两份草稿），不得入提交
+- [x] ty 的 linux / darwin 两平台补跑（三平台全绿）
+- [ ] 干净工作区复跑 `gen_customizations.py --strict`（当前 72 error 已逐行复核全部来自未跟踪
+  `.workbuddy/pt-merged/**` 夹具，已跟踪树内 0 error）
 
 ## 挂起事项
 
 - 桌面接口文档由责任人开发完成后另行产出（本批次不做）。
 - 若网关日后把非流式 HTTP 统一成 500，需另开增补补"carrier 的 kind 覆盖"钩子（design §C 注记）。
+- 2026-12-15 增补的方案正文与备选对比已写入 `design.md` §十二，但**未签认**（顶部四栏由责任人填写）；
+  在签认前代码与文档改动保持未提交，便于按裁决回退或改口径。
+- 独立复审 major-2 未裁决：这批流内/排队帧改动在现网接线下无生产收益（守卫收到裸 SDK 异常），
+  属防御性同源补全；按 R5 最小变更原则，责任人可选择保留或整批回退。
+

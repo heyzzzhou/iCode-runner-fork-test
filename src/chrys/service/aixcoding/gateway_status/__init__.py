@@ -27,7 +27,7 @@ from .attach import attach_outband_failure
 from .carrier import CARRIER_ATTRIBUTE, GatewayFailure, read
 from .codes import KNOWN_ERR_CODES, is_unified_code_shape, verdict_for
 from .outband import OutbandGatewayObserver
-from .translate import translate_gateway_failure, unified_code_of_body
+from .translate import gateway_node, translate_gateway_failure, unified_code_of_body
 from .tui_copy import append_unified_code
 
 __all__ = [
@@ -37,6 +37,7 @@ __all__ = [
     "OutbandGatewayObserver",
     "append_unified_code",
     "attach_outband_failure",
+    "gateway_node",
     "read",
     "retryable_rejection",
     "translate_gateway_failure",

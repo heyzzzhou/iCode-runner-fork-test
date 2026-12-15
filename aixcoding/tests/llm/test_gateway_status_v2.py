@@ -610,6 +610,62 @@ def test_exchange_recorder_failed_attaches_through_chat_client_wrapper() -> None
     assert append_unified_code("身份验证未通过，请重新登录。", facts) == "身份验证未通过，请重新登录。(S00RZ999)"
 
 
+def test_translate_gateway_failure_through_chat_client_wrapper() -> None:
+    """A wrapped in-band gateway failure still translates with its carrier and facts."""
+    from chrys.kernel.exceptions import ChatClientException
+
+    inner = _Bare({"code": 408, "error_code": "S00UP001", "message": "模型请求超时", "traceId": "trace-wrapped-inband"})
+    exc = ChatClientException("Chat Completions request failed", inner_exception=inner)
+    exc.__cause__ = inner
+
+    translated = translate_gateway_failure(exc)
+
+    assert translated is not None
+    assert (translated.code, translated.retryable, str(translated.kind)) == (
+        "S00UP001",
+        True,
+        "request_rejected",
+    )
+    carrier = read(translated)
+    assert carrier is not None
+    assert (carrier.status, carrier.err_code, carrier.unified_code, carrier.trace_id, carrier.retryable) == (
+        408,
+        "UPSTREAM_TIMEOUT",
+        "S00UP001",
+        "trace-wrapped-inband",
+        True,
+    )
+    facts = failure_facts(translated)
+    assert facts is not None
+    assert (facts.err_code, facts.unified_code, facts.status_code, facts.trace_id, facts.retryable) == (
+        "UPSTREAM_TIMEOUT",
+        "S00UP001",
+        408,
+        "trace-wrapped-inband",
+        True,
+    )
+
+
+def test_wrapped_non_gateway_body_is_not_translated() -> None:
+    """Reading through the wrapper chain must not turn a non-gateway failure into a gateway one."""
+    from chrys.kernel.exceptions import ChatClientException
+
+    inner = _Bare({"code": 400, "message": "bad request", "traceId": "trace-plain"})
+    exc = ChatClientException("Chat Completions request failed", inner_exception=inner)
+    exc.__cause__ = inner
+
+    assert translate_gateway_failure(exc) is None
+
+
+def test_a_node_with_its_own_http_status_is_not_descended() -> None:
+    """The classifier's walk stops below a node that answered HTTP, so its gateway body stays unread."""
+    inner = _Bare({"code": 408, "error_code": "S00UP001", "message": "模型请求超时"})
+    outer = _Bare({"code": 400}, status=500)
+    outer.__cause__ = inner
+
+    assert translate_gateway_failure(outer) is None
+
+
 def test_outband_attach_maps_legacy_code_to_unified(detail_records: list[Any]) -> None:
     """A legacy-only contract-A body still reaches ACP and the log with its known 8-digit counterpart."""
     exc = _Bare(

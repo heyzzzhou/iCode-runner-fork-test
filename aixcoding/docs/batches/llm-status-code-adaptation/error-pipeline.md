@@ -3,7 +3,8 @@
 > **文档性质**：管线现状活文档，纯现状描述，**不签认**。归属批次：`aixcoding/docs/batches/llm-status-code-adaptation/`。
 > 本文只描述已实现的现状（识别 → 码表 → carrier → 分类 → 重试 → 事实 → 出口 → 桌面对接），
 > 不含任何新的上游改动承诺；凡引用裁决处注明"见 `llm-status-code-v2/design.md`"。
-> 代码依据：本分支代码（与 `llm-status-code` 在错误码/重试作用域内逐字节一致）。日期：2026-12-11。
+> 代码依据：本分支代码（与 `llm-status-code` 在错误码/重试作用域内逐字节一致）。日期：2026-12-11；
+> 2026-12-15 增补 §八（包装异常链读取），其余章节口径不变。
 > 早期草稿 `retry-logic.md`、`desktop-wire-reference-v3.md` 中与本文冲突的口径（逐码重试判定、
 > 非流式 HTTP 状态、errorCode 取值表）一律以本文为准，差异点在 §四/§六 内随文标注。
 
@@ -590,12 +591,12 @@ QQ006/QQ007/QQ008；更正：S00QQ005 → 502、S00RA004/S00QA004 → 404。
 | 环节 | 位置 |
 |---|---|
 | 码表（两层、统一重试规则、透明码、未知码退化、旧名反查） | `src/chrys/service/aixcoding/gateway_status/codes.py`（`_GATEWAY_FAILURES`、`_BY_UNIFIED`、`_V1_VERDICTS`、`verdict_for`、`_unified_retryable`、`_transparent_verdict`、`is_unknown_unified_code`、`unified_code_of`、`KNOWN_ERR_CODES`） |
-| 流内帧识别与翻译 | `src/chrys/service/aixcoding/gateway_status/translate.py`（`translate_gateway_failure`、`unified_code_of_body`、`_code_of`、`_status_of`） |
-| 带外挂载体 | `src/chrys/service/aixcoding/gateway_status/attach.py`（`attach_outband_failure`、`_body_code`、`_trace_id`） |
+| 流内帧识别与翻译 | `src/chrys/service/aixcoding/gateway_status/translate.py`（`translate_gateway_failure`、`gateway_node`（沿显式异常链选节点，§八）、`_gateway_body`、`unified_code_of_body`、`_code_of`、`_status_of`） |
+| 带外挂载体 | `src/chrys/service/aixcoding/gateway_status/attach.py`（`attach_outband_failure`、`_body_code`、`_trace_id`；沿显式异常链取节点并同时挂顶层，§八） |
 | 带外观察（只读日志）与响应头取码 | `src/chrys/service/aixcoding/gateway_status/outband.py`（`OutbandGatewayObserver`、`header_code`） |
 | carrier | `src/chrys/service/aixcoding/gateway_status/carrier.py`（`GatewayFailure`、`CARRIER_ATTRIBUTE`、`attach`、`read`） |
 | 包导出与排队拒绝重试判定 | `src/chrys/service/aixcoding/gateway_status/__init__.py`（`retryable_rejection`、`install_outband_observer`） |
-| 流内接线（帧守卫、拒绝通知、双卷日志） | `src/chrys/service/aixcoding/llm_queue/queue_frames.py`（`guard_queue_frames`、`queue_position`、`terminal_queue_rejection`、`_code_label`、`_failure_codes`、`QueueStatus`） |
+| 流内接线（帧守卫、拒绝通知、双卷日志） | `src/chrys/service/aixcoding/llm_queue/queue_frames.py`（`guard_queue_frames`、`queue_position`、`terminal_queue_rejection`、`_code_label`、`_failure_codes`、`QueueStatus`；字段读取经 `_reading_node` / `_field` 取同一网关节点，§八） |
 | 排队取消侧通道 | `src/chrys/service/aixcoding/llm_queue/queue_cancel.py`（`QueueRequestTracker`、`CANCEL_PATH`） |
 | 带外挂载钩子（上游 1 点） | `src/chrys/service/llm/observer.py::ExchangeRecorder.failed`（定制点 `outband-carrier-attach`） |
 | 分类与 retryable 覆盖钩子（上游 1 点） | `src/chrys/foundation/errors/classify.py::classify_error`（定制点 `gateway-retryable-override`）；legacy 兜底 `src/chrys/foundation/errors/_legacy.py`（`RETRYABLE_STATUS_CODES`、`is_transient`、`is_owner_terminal`） |
@@ -623,6 +624,52 @@ uv run python scripts/chrys_test.py --smart
 `error.kind.provider_text` 同批更新（R2 清单见 design.md）。
 
 ---
+
+## 八、包装异常链读取（2026-12-15 现状增补）
+
+> 现状说明：LLM 客户端（`service/llm/chat_completions/client.py`、`service/llm/openai_responses/client.py`）
+> 在 `_service_error` 里把 SDK 失败包进 `ChatClientException`，内层 SDK 异常保留在 `__cause__`
+> 与 `args[1]`（`inner_exception`）。因此**网关字段只在被包装后的显式链内层**，
+> 任何只读顶层异常字段的读取点在包装下都会失明。本节列出三个已按显式链读取的环节。
+> 现状边界：当前生产接线里 `guard_queue_frames` 位于 `updates()` 的包装之下，流内识别与排队帧收到的是
+> **裸 SDK 异常**，只有带外 `observer.py::ExchangeRecorder.failed`（`05121b96`）处于包装之上；
+> 流内与排队两处因此是**防御性同源补全**（方案见 `llm-status-code-v2/design.md` §十二）。
+> 需求与验收见 `llm-status-code-v2/requirements.md` §8；用例见 `llm-status-code-v2/test-plan.md` T23–T32。
+
+### 8.1 读取口径：集中选**一个**网关节点，三处同源
+
+- 遍历实现统一复用 `foundation/errors/_walk.py::iter_explicit_graph`（前序；`__cause__`、`args` 中的异常、
+  异常组成员；**不读 `__context__`**；遇到自身带 HTTP 响应状态的节点后不再向下）。
+- 节点选择集中在 `gateway_status/translate.py::gateway_node(exc)`：沿显式链取**第一个"body 命名了网关码"**的节点；
+  单个节点的属性异常逐节点吞掉（`_body_attr`），整条链无法遍历时返回 `None`（R9 降级，调用方保持既有路径）。
+  三处读取点都从它取节点，**不各自遍历**，因此翻译、carrier 与排队通知不可能描述两个不同的 body。
+- 包装不得放宽识别门槛：`_code_of` / `_body_code` 的网关码门槛与畸形码过滤照旧，
+  只带数字 `code`、别家 provider 的 `error.code` 在包装下同样不翻译、不挂载体。
+- 链上没有任何网关节点时，排队帧读**顶层异常本身**（与改动前逐字一致）。
+
+| 环节 | 位置 | 包装下的读取方式 |
+|---|---|---|
+| 流内识别与翻译 | `gateway_status/translate.py::translate_gateway_failure` → `gateway_node(exc)` + `_gateway_body(exc)` | 取 `gateway_node` 选中节点的 body 走原码表裁决；返回的新 `ProviderResponseError` 顶层挂 carrier（`attach(error, failure)`） |
+| 带外挂载体（`05121b96`） | `gateway_status/attach.py::attach_outband_failure` | 沿显式链取第一个带网关码（响应头或 body）的节点 `_failure_for(node)`，carrier **同时挂在该节点与顶层异常**上：分类器从 `signal.source`（内层 SDK 异常）读覆盖，`failure_facts` 从顶层读事实，两侧都有码 |
+| 排队帧字段 | `llm_queue/queue_frames.py` → `_reading_node(exc)`（`gateway_node` 命中则读该节点，否则读 `exc`）+ `_field(exc, name, accept)`；`_string_field` / `_body_dict` / `_trace_id` / `_exception_summary` 全部改用它 | 只读**这一个节点**的 `code` / `message` / `status_code` / `body`；拒绝通知的 `rejected` / `reject_message` / `trace_id` / `raw`、`terminal_queue_rejection` 的终态判定、双卷日志摘要随之在包装下保持与未包装一致 |
+
+### 8.2 已知边界与诊断口径
+
+- **早期停止**：`iter_explicit_graph` 遇到自身带 HTTP 响应状态（`status_code` / `response.status_code`）的节点后不再向下，
+  若某个包装复制了这两个属性之一，其下的网关 body 读不到且**无日志**（`test-plan.md` T32 钉住现状）。
+  当前 `ChatClientException` 只有 `args=(message, inner)`，不触发。
+- **诊断混合来源**：`_exception_summary` 的 `type` 仍是外层类名，而 `status_code` / `code` / `message` / `body`
+  取读取节点，仅影响 detail 卷日志。
+- **门槛可达面**：`_code_of` 对 `err_code` 接受任意非空串是既有规则；链扫描把该规则的可达面扩大到内层节点，未新增规则。
+
+### 8.3 不受影响的下游环节（读对象不变）
+
+- `foundation/errors/facts.py::failure_facts` 仍只读**顶层**异常的 carrier —— 带外路径由 `attach_outband_failure`
+  把 carrier 挂到顶层兜住；流内路径的 `ProviderResponseError` 自身就是顶层异常。
+- `foundation/errors/classify.py` 的 `retryable` 覆盖钩子读 `signal.source` 上的 carrier ——
+  `provider_signal` 本就沿显式链选取 SDK 形态节点，包装下指向内层 SDK 异常，carrier 已挂在其上。
+- `app/acp/errors.py::failure_fields`、TUI `append_unified_code`、ACP 排队通知 `queue_status_payload`
+  只消费事实 / 帧数据，不直接读异常字段。
 
 *本文为活文档：只描述 `llm-status-code` 分支的已实现现状，不构成对任何后续改动的承诺；
 与设计裁决的出入以 `llm-status-code-v2/design.md` 为准。*

@@ -19,7 +19,7 @@ from __future__ import annotations
 import logging
 from typing import Any
 
-from chrys.foundation.errors import ProviderResponseError
+from chrys.foundation.errors import ProviderResponseError, iter_explicit_graph
 
 from .carrier import GatewayFailure, attach
 from .codes import (
@@ -51,10 +51,14 @@ def translate_gateway_failure(exc: BaseException) -> ProviderResponseError | Non
     clients). The table header's ``llm_code`` is a typo by owner ruling and is
     deliberately not read. A numeric-only ``code`` alone is never enough: other
     providers send those in-band, and this translation must stay gateway-scoped.
+
+    The LLM client wraps SDK failures in a ``ChatClientException``, so the body
+    is read from :func:`gateway_node` — the first explicit node that names a
+    gateway code — never from ``__context__``.
     """
     try:
-        body = getattr(exc, "body", None)
-        if not isinstance(body, dict):
+        body = _gateway_body(exc)
+        if body is None:
             return None
         err_code = _code_of(body)
         if err_code is None:
@@ -105,6 +109,44 @@ def unified_code_of_body(body: object) -> str | None:
         if isinstance(value, str) and is_unified_code_shape(value):
             return value
     return None
+
+
+def gateway_node(exc: BaseException) -> BaseException | None:
+    """The first explicit node in *exc*'s graph whose body names a gateway code.
+
+    The LLM client wraps SDK failures in a ``ChatClientException`` (the SDK
+    failure stays on the explicit cause / inner-exception chain), so a gateway
+    body can sit below the top. Every reader of gateway fields picks this same
+    node — a translation, its carrier and the queue notification then never
+    describe two different bodies — and none of them reads ``__context__``.
+
+    A node whose attributes raise is skipped, and a graph that cannot be walked
+    answers ``None`` so the caller keeps its existing path (R9 degradation).
+    """
+    try:
+        for node in iter_explicit_graph(exc):
+            body = _body_attr(node)
+            if isinstance(body, dict) and _code_of(body) is not None:
+                return node
+    except Exception:
+        return None
+    return None
+
+
+def _body_attr(node: BaseException) -> object:
+    try:
+        return getattr(node, "body", None)
+    except Exception:
+        return None
+
+
+def _gateway_body(exc: BaseException) -> dict[str, Any] | None:
+    """The body of the node :func:`gateway_node` picks, when there is one."""
+    node = gateway_node(exc)
+    if node is None:
+        return None
+    body = _body_attr(node)
+    return body if isinstance(body, dict) else None
 
 
 def _code_of(body: dict[str, Any]) -> str | None:
