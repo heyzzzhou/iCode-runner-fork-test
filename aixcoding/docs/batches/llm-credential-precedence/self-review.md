@@ -8,10 +8,10 @@
 -->
 
 - 责任人：施利利
-- 状态：草案
-- 确认日期：
-- 确认意见：（可选）
-- 开发 AI：WorkBuddy 主会话（CodeBuddy 驱动，2026-12-14）
+- 状态：已确认
+- 确认日期：2026-12-15
+- 确认意见：已确认
+- 开发 AI：WorkBuddy Deepseek-V4.1-Flash
 - 评审 AI：独立只读评审子代理（general-purpose，与主力开发会话隔离，2026-12-14）
 
 > 头部签认留白说明：按 R10，状态「已确认」与确认日期只能由责任人本人填写。本文件正文的评审证据已完整，待责任人测试后签认即可让 `check_docs --closure` 转绿。
@@ -47,3 +47,14 @@
 
 - 无技术 blocker。
 - `check_docs --closure` 的最后一步（`self-review.md` 状态→已确认、填日期）按 R10 只能由责任人本人完成；AI 未代填。两件必需文件均已补齐，签认后 closure 转绿。
+
+## 2026-12-15 复核独立评审意见（评审对象 `1208aae1`，基线 `fa1c14c6`）处理记录
+
+责任人 2026-12-15 裁决：评审 4 项 minor 全部**记为文档/行为偏差留痕**，不改 `design.md` 正文（避免重签）、不改代码（R5 最小变更）。评审结论：通过、无 blocker。
+
+1. **日志口径偏差（评审 minor 1）——记为偏差，不修**：`design.md` D2 写 `detail 记 token来源=api-key|login`，实际 `credential_policy.py:125-135` 仅在替换分支记 `api-key`；`login` 分支（内网 + 无 `authorization` 的服务端 profile）不落日志。理由：补 `login` 日志会给所有登录用户的内网请求新增每请求一条 detail 日志（现状仅自定义 key 替换时记），噪音大于收益；改 design 正文需责任人重新签认（R10）。本条追加即完成留痕，行为不变。
+2. **空 `token` 头值被判"未登录"（评审 minor 2）——接受**：`bool(headers.get("token"))` 对空串为 False；上游 `wire_client.py:161-162` 仅在登录 token 非空时写该头，正常链路不可达，与「`token` 在场 ⇔ 登录态」前提自洽。
+3. **行数偏差（评审 minor 3）——记为偏差，不修**：`design.md` §3.1 写「约 80 行」，实际 140 行（日志/降级辅助占多）；属估算偏差，不改 design 正文（避免重签）。
+4. **`_internal_hosts()` 每请求重算（评审 minor 4）——同意自评审裁决不修**：三源均为本地内存/配置读取、成本极低；缓存需处理失效与并发，违反 R5 最小变更。
+
+评审人本机复跑门禁与开发侧一致：目标测试 33 passed；`check_r2_diff` 零上游改动；`gen_customizations --strict` OK；Ruff check/format 通过；Ty 三平台通过；`check_docs --closure` 仅剩本文件状态签署一项。

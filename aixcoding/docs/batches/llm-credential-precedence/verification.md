@@ -68,3 +68,24 @@ uv run python aixcoding/tools/check_docs.py --closure
 ```
 
 结果：`check_docs.py` 默认校验 **OK**。`check_docs.py --closure` 需本批 `self-review.md` 状态为「已确认」——按 R10 该头部只能由责任人本人编辑，AI 不得代填；两件必需文件已补齐，剩余签认待责任人完成（不阻断本分支的测试与交付）。
+
+## 2026-12-15 评审复核与收尾
+
+- **独立评审复核**（评审对象 `1208aae1`，基线 `fa1c14c6`）：结论「通过、无 blocker」，4 项 minor。责任人裁决：4 项均记为已接受偏差，不改 design 正文、不改代码；处理记录追加在 `self-review.md`（2026-12-15 节）。
+- **责任人签认** `self-review.md`（状态→已确认，确认日期 2026-12-15）。
+- **补占位符用例**（需求验收第 6 项，此前无自动化锚定）：`aixcoding/tests/llm_call_interception/test_credential_policy.py` 新增
+  - `test_env_placeholder_api_key_is_resolved_then_installed_into_token`（真实 `_resolve_profile_api_key` + `{{ENV_VAR}}`）；
+  - `test_command_placeholder_api_key_handle_passes_through_bare`（`{{!command}}` 解析为 handle，不执行命令；实际换 token 由 `CommandCredentialAuth` 在 hook 之下完成）。
+- **复跑**：
+
+```sh
+uv run pytest aixcoding/tests/llm_call_interception/test_credential_policy.py -q -n 0 -p no:cacheprovider
+uv run ruff check --no-fix aixcoding/tests/llm_call_interception/test_credential_policy.py
+uv run ruff format --check aixcoding/tests/llm_call_interception/test_credential_policy.py
+uv run python aixcoding/tools/check_docs.py --closure
+```
+
+结果：**35 passed in 4.44s**（原 33 + 新增 2）；Ruff **All checks passed**、**1 file already formatted**；
+`check_docs --closure` **OK**（此前唯一错误「draft decision/review document is forbidden by closure」随签认消除）。
+
+- **需求验收单勾选**：`requirements.md` 8 项已逐条核对并勾选；两条带注偏差（`login` 来源无正向日志、`verify.py` 环境缺陷改用等价命令）已在文中注明并见 `self-review.md` / 上文。

@@ -66,17 +66,24 @@ SDK 完全不发 `Authorization` 头）。
 
 ## 验收标准
 
-- [ ] 已登录 + 内网网关 + 自定义 profile 填了 `api_key` 时，发往后端的请求
+- [x] 已登录 + 内网网关 + 自定义 profile 填了 `api_key` 时，发往后端的请求
       `token` 头值等于该 `api_key`；`Authorization: Bearer <api_key>` 同时存在。
-- [ ] 未登录 + 内网网关 + profile 填了 `api_key` 时，**不发起模型请求**，
+- [x] 未登录 + 内网网关 + profile 填了 `api_key` 时，**不发起模型请求**，
       返回「请先登录」类可行动提示，不得静默放行。
-- [ ] 服务端下发 profile（无 `api_key`）+ 内网网关时，`token` 头仍等于登录 token（零变化）。
-- [ ] 公网 provider（非内网网关）任何登录态下：`token` / `Authorization` 头均不被改写，不 gate。
-- [ ] 未登录 + 无 `api_key` 时，行为与改动前一致（原有失败路径不变）。
-- [ ] 含 `{{ENV_VAR}}` / `{{!command}}` 占位符的 `api_key` 同样生效（`clients.py` 已解析，hook 只管头）。
-- [ ] 日志可区分凭据来源，且不输出凭据值。
-- [ ] `uv run python aixcoding/tools/verify.py --smart --paths <改动文件>` 与 `check_docs --closure` 全绿；
+- [x] 服务端下发 profile（无 `api_key`）+ 内网网关时，`token` 头仍等于登录 token（零变化）。
+- [x] 公网 provider（非内网网关）任何登录态下：`token` / `Authorization` 头均不被改写，不 gate。
+- [x] 未登录 + 无 `api_key` 时，行为与改动前一致（原有失败路径不变）。
+- [x] 含 `{{ENV_VAR}}` / `{{!command}}` 占位符的 `api_key` 同样生效（`clients.py` 已解析，hook 只管头）。
+- [x] 日志可区分凭据来源，且不输出凭据值。
+      注：仅替换（`api-key` 来源）时落 detail 日志；`login` 来源无正向日志。按责任人 2026-12-15
+      裁决记为已接受偏差（见 `self-review.md`）。
+- [x] `uv run python aixcoding/tools/verify.py --smart --paths <改动文件>` 与 `check_docs --closure` 全绿；
       `check_r2_diff.py` 无上游 diff。
+      注：`verify.py` 因沙箱 basetemp/xdist 缺陷未能产出，改用等价的两条 pytest 命令
+      （目标用例 + 完整定制套件）作为证据，见 `verification.md`。
+
+> 2026-12-15 核对：以上验收项均已有实现 + 测试/记录证据（`aixcoding/tests/llm_call_interception/test_credential_policy.py`，
+> 35 passed；`verification.md`、`self-review.md`）。两条带注的偏差已由责任人知晓并接受。
 
 ## 开放问题
 

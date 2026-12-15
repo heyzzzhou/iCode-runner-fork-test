@@ -194,6 +194,57 @@ def test_public_with_login_token_is_not_rewritten() -> None:
     assert request.headers["token"] == "login-token"
 
 
+# --- api_key placeholders --------------------------------------------------
+
+
+def test_env_placeholder_api_key_is_resolved_then_installed_into_token(monkeypatch: pytest.MonkeyPatch) -> None:
+    """``{{ENV_VAR}}`` api_key resolves upstream; the hook only swaps the resolved bare key."""
+    from chrys.service.llm.clients import _resolve_profile_api_key
+    from chrys.service.profiles.models.schema import ModelProfile
+
+    monkeypatch.setenv("CHRYS_TEST_GATEWAY_KEY", "sk-env-placeholder-123")
+    profile = ModelProfile(
+        id="custom-gateway",
+        name="Custom Gateway",
+        provider="openai",
+        model_id="m",
+        api_key="{{CHRYS_TEST_GATEWAY_KEY}}",
+    )
+    key = _resolve_profile_api_key(profile)
+    assert key == "sk-env-placeholder-123"
+
+    request = httpx.Request("POST", _INTERNAL, headers={"authorization": f"Bearer {key}", "token": "login-token"})
+    apply_credential_policy(request, provider="openai")
+    assert request.headers["token"] == "sk-env-placeholder-123"
+    assert not request.headers["token"].startswith("Bearer ")
+    assert request.headers["authorization"] == "Bearer sk-env-placeholder-123"
+
+
+def test_command_placeholder_api_key_handle_passes_through_bare() -> None:
+    """``{{!command}}`` resolves to a handle here; CommandCredentialAuth swaps the token below the hook.
+
+    No command runs in this test: the point is that whatever credential string the swap leaves in
+    ``Authorization`` arrives at the hook, which inserts it into ``token`` bare like any other key.
+    """
+    from chrys.service.llm.clients import _resolve_profile_api_key
+    from chrys.service.profiles.models.schema import ModelProfile
+
+    profile = ModelProfile(
+        id="custom-gateway",
+        name="Custom Gateway",
+        provider="openai",
+        model_id="m",
+        api_key="{{!printf cmd-key}}",
+    )
+    key = _resolve_profile_api_key(profile)
+    assert key.startswith("chrys-cmd-")
+
+    request = httpx.Request("POST", _INTERNAL, headers={"authorization": f"Bearer {key}", "token": "login-token"})
+    apply_credential_policy(request, provider="openai")
+    assert request.headers["token"] == key
+    assert request.headers["authorization"] == f"Bearer {key}"
+
+
 # --- fail-open -------------------------------------------------------------
 
 
