@@ -251,6 +251,15 @@
 - 裁决：**有条件通过**——代码/测试/文档/登记/治理全部核实通过（三协议经唯一 `@final` 出口、时序契约逐行相符、marker 与登记精确对账、148/305/48 复现、ty 三平台全绿）；唯一合并前条件为 GitHub PR 标题与描述更新为方案 X 口径（[major]：现描述仍是⑫口径，对「唯一上游文件」的陈述与实际 diff 相反，且含已撤销的定制点与语义相反的非目标；修正文本已交责任人，本机无 `gh`，由责任人网页更新）。
 - minor（2 项，均复核属实并修复）：
   1. §六假设 10 误述取消路径机制：kernel `aclose` 的 finally 会执行 cleanup hooks（`_types.py` 已核），`CancelledError` 不进 `except Exception`、`_stream_error` 保持为空，hook 读空即空操作——安全性结论不变，机制描述已改为与实际一致。
-  2. `attach.py` 行数失真：降级日志整改后实际 `+41/−5`（`git diff --numstat` 复核），design §13.3 与 verification 方案切换节已由 +39/−5 回填。
+  2. `attach.py` 行数失真：降级日志整改后实际 `+41/−5`（`git diff --numstat` 复核），design §13.3 与 verification 方案切换节已由 +39/−5 回填为 +41/−5。
 - 其余维度（方案实现核心区、上游接触面、测试锚定、i18n、跨平台）：未发现。
 - 复验：`check_docs.py` 与 `--closure` OK、`git diff --check` 干净；本轮为 docs-only 修复，代码与测试未动（148 / 305 / 48 维持）。
+
+## 2026-12-16 PR #186 peer review 第 2 轮（同事评审，HEAD 6636c06b）：Approve 附 3 minor + 1 major
+
+- 裁决：**Approve**。上游接触面逐行 100% 过目、方案 T1–T4 复核通过、证据抽查全部复现（148 / 48 / ruff / check_docs / strict 0 error）、closure 对账 OK；对 self-review 第 1 轮各项声明均 confirm。
+- M1 [major·合并前必须处置]（PR 描述⑫口径）：网页更新项——最终方案 X 口径文本已交责任人（标题改 wire_client 口径、正文定制包行 +41/−5），本机无 `gh` 由责任人网页更新。
+- m1 [minor]（T36 docstring 对本 PR hook 无区分力）：**采纳**——docstring 改为「锚定回退后 recorder 自有路径仍挂码并关闭 exchange；wire 出口 hook 在此按设计冗余（recorder 先挂、幂等跳过）」，测试断言与行为未动。
+- m2 [minor]（plan/verification 残留待办/待签文本）：**采纳**——plan.md 待办改完成态、粘贴草稿注记改已完成使命；verification 签认状态改「已签认」；顺带落实上一轮复审措辞备注（「回填为 +41/−5」）。
+- m3 [minor]（§13.8 回滚「删除七条测试」）：**采纳**——更正为「删除八条测试（T34–T41）」。
+- 复验：`uv run pytest aixcoding/tests/llm/test_gateway_status_v2.py -n0 -q` 148 passed（docstring 改动不影响行为）；ruff check / format 全绿；check_docs / --closure OK；git diff --check 干净。

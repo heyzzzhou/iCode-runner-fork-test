@@ -1170,10 +1170,10 @@ def test_stream_failure_with_a_loop_owned_trace_attaches_without_closing_it() ->
 def test_stream_failure_owned_side_call_still_closes_its_exchange() -> None:
     """An owned (side-call) stream failure closes its own exchange with ERROR, and the carrier lands.
 
-    The upstream recorder hook (owned streams only — restored verbatim by this
-    change) closes the exchange; the gateway hook runs after it, finds the
-    carrier already attached and leaves it alone, so the code is present
-    exactly once with the recorder's own verdict beside it.
+    Pins that the recorder's own path — restored verbatim by the revert —
+    still attaches and closes on owned streams. The wire-exit gateway hook is
+    redundant here by design: the recorder hook registers first and attaches
+    the carrier, and the idempotent gateway hook finds it already attached.
     """
     from chrys.foundation.trajectory.context import side_call_scope, trajectory_scope
 
