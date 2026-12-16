@@ -263,3 +263,21 @@
 - m2 [minor]（plan/verification 残留待办/待签文本）：**采纳**——plan.md 待办改完成态、粘贴草稿注记改已完成使命；verification 签认状态改「已签认」；顺带落实上一轮复审措辞备注（「回填为 +41/−5」）。
 - m3 [minor]（§13.8 回滚「删除七条测试」）：**采纳**——更正为「删除八条测试（T34–T41）」。
 - 复验：`uv run pytest aixcoding/tests/llm/test_gateway_status_v2.py -n0 -q` 148 passed（docstring 改动不影响行为）；ruff check / format 全绿；check_docs / --closure OK；git diff --check 干净。
+
+## 2026-12-16 PR #186 peer review 第 3 轮（同事评审，HEAD 7cee66f0）：Approve，附 M1 + 2 minor
+
+- 裁决：**Approve**。核心代码（wire_client.py 接线 + `install_stream_failure_hook` + T34–T41）自第 2 轮
+  零改动；CI 在 head 上两个 workflow run（Tests 445 / Upstream CI 338）全绿、`mergeable_state = clean`；
+  上一轮 M1/m1/m2/m3 修复逐一核对属实；上游接触面与方案 T1–T4 独立深读维持通过。
+- M1 [major·合并前处置]（CI 红修复 7cee66f0 在批次文档零记录）：**采纳，处置选项 1**——
+  `verification.md` 追加「2026-12-16 CI 红修复补档」节（红 run 444 / 失败签名 `assert 0 == 1` / 根因 /
+  修复方式 / fails-before-passes-after 探针 / 绿 run 445+338），PR 描述改动清单补列两文件。
+  两文件 test-only（conftest.py +35/−2、test_model_queue_cancel.py +22/−9）、零上游、无新 marker、
+  R2 清单不变，按 PR #154 先例不触发 design 重签；责任人 2026-12-16「按评审修正」指令知情追认。
+- m2 [minor]（本档末节原止于 HEAD 6636c06b，未覆盖 7cee66f0）：**采纳**——即本节：7cee66f0 为 CI 红
+  修复（非方案/代码/文档语义变更），技术评估经第 3 轮评审独立复核为「正确且优于原写法」，处置留痕如上。
+- m1 [minor]（`aixcoding/tests/llm/conftest.py` 的 `wait_until` 带未用 `pilot` 参数，系 catalog/tui
+  conftest 惯例平移）：**按评审意见本 PR 不改**（改了反而偏离同一习惯）；如收敛另开批次统一处理三份复制。
+- 评审侧对上轮自审声明的裁决（如实记录）：m1/m2/m3 修复 **confirm**；ruff / check_docs 亲手复现
+  **confirm**，148 passed 因本机无 Python 3.14 未复跑、以 CI 绿为准（部分 confirm）；「其余维度未发现」
+  **reject**——7cee66f0 推送时未经自审轮次，即本节 M1/m2 处置所补。

@@ -674,5 +674,42 @@ format 全部 **already formatted**；ty **win32 / linux / darwin 全部 All che
 未验证：真实网关 live E2E（沿用批次既有风险）。签认状态：§十三 方案切换已由责任人确认意见⑬签认（R10），
 正文引用已随之修正。
 
+## 2026-12-16 CI 红修复补档（commit 7cee66f0；PR #186 第 3 轮评审 M1 整改）
+
+PR #186 第 3 轮 peer review（Approve）指出：第 2 轮整改（69bc607f）推送后 CI 在 Ubuntu 变红，其修复提交
+7cee66f0 未随批次文档留痕（M1，major·合并前处置）。本节按 PR #154 先例补记；处置为评审三选项中的选项 1
+（补档追认，不拆 PR、不免记录），由责任人 2026-12-16「按评审修正」指令授权。
+
+- **CI 红证据**（本节撰写时经 GitHub API 与 job 日志核对）：`AIxCoding Tests` run 444（id 49767859220，
+  head 69bc607f，2026-12-16T09:48Z 开跑）的 job「Custom tests (ubuntu-latest)」（id 153319170210）
+  failure；**唯一**测试失败为
+  `aixcoding/tests/llm/test_model_queue_cancel.py::test_cancelled_task_while_queued_sends_cancel`
+  —— `test_model_queue_cancel.py:597` `assert len(cancels) == 1` → **`assert 0 == 1`**
+  （job 日志 471 / 5269 行；worker `[gw5] linux -- Python 3.14.10`，满载 xdist），job 汇总
+  `1 failed, 1822 passed, 49 skipped in 40.51s`；同 run 的 Windows job success（未踩中，非不存在）。
+- **根因**：该测试以固定 `await asyncio.sleep(0.5)` 赌「队列帧已被吸收」再 `task.cancel()`，而生产侧
+  `cancel_on_close` 只在流关闭那一刻判定一次 `queued`（`_position_seen and not _released`）。满载 runner
+  事件循环被饿过 0.5s 时，取消落在 `_position_seen=True` 之前 → 不发 cancel POST，其后 40×0.05 轮询
+  救不回。本分支未改该链路（测试归属 model-queue-client 批次），属既有测试的时钟假设缺陷，非产品回归。
+- **修复方式**（7cee66f0）：测试改状态同步——`_with_transport` 记录工厂装配的 tracker，取消前
+  `wait_until(tracker.queued)` 为真，取消后以 `wait_until` 等 shielded cancel 落地，替换固定 sleep 与
+  40×0.05 轮询，不抬任何等待预算；`aixcoding/tests/llm/conftest.py` 增设本区域 `wait_until`
+  （与 catalog/tui 区域同一习惯，不与 tests/support 共享失败域）。
+- **fails-before/passes-after 探针**（修复会话执行，结论记录于 7cee66f0 提交说明；探针验证后已删除）：
+  首帧延迟 2s 场景——旧写法复现 CI 原签名 `assert 0 == 1`，新写法同场景通过；修复后
+  `aixcoding/tests/llm` 全区 305 passed、该文件 5 轮连跑稳定、ruff check 与 format --check 通过。
+- **CI 绿证据**：head 7cee66f0 全绿——`AIxCoding Tests` run 445（id 49778098862）与
+  `AIxCoding Upstream CI` run 338（id 49778098952）均 success，「Custom tests (ubuntu-latest)」success。
+- **第 3 轮整改会话本地复验**（2026-12-16，Windows，`uv run` venv Python 3.14.10）：
+  `uv run pytest aixcoding/tests/llm/test_model_queue_cancel.py -n0 -q -m "not integration and not gc_calibration" -p no:cacheprovider`
+  → **39 passed，3 轮连跑稳定**；`uv run pytest aixcoding/tests/llm -q -m "not integration and not gc_calibration"`
+  → **305 passed in 12.26s**（与修复会话记录一致，含 test_gateway_status_v2.py 148 例）。
+  第 3 轮评审「本机无 Python 3.14、pytest 未复跑」的环境限制在本会话不成立，pytest 证据由「以 CI 绿为准」
+  升级为实跑复现。
+- **范围与归属**：两文件 test-only（`conftest.py` +35/−2、`test_model_queue_cancel.py` +22/−9），
+  零上游、零产品代码、无新 marker、R2 清单不变——按 PR #154 先例不触发 design 重签；PR 描述改动清单
+  同步补列两文件（PR 侧动作）。第 3 轮评审 m1（`wait_until` 未用的 `pilot` 参数，惯例平移）按评审意见
+  本 PR 不改，如收敛另开批次统一处理三份复制。
+
 
 
