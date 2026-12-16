@@ -306,11 +306,8 @@ class ExchangeRecorder:
 
         stream.with_transform_hook(_observe)
         stream.with_result_hook(self._finish_stream)
-        if self._owned:
-            # A trace this client opened for itself (a side call below the
-            # kernel) has nobody above it to close the exchange, so a stream
-            # that dies before its final response has to report its own end.
-            stream.with_cleanup_hook(lambda: self._close_dropped_stream(stream))
+        # AIxCoding gateway status v2: attach the gateway carrier to a stream that fails before finalizing (src/chrys/service/aixcoding/gateway_status)
+        stream.with_cleanup_hook(lambda: self._close_dropped_stream(stream))
 
     def _finish_stream(self, response: ChatResponse[Any]) -> ChatResponse[Any]:
         self.finished(response)
@@ -326,7 +323,8 @@ class ExchangeRecorder:
         error = _stream_error_of(stream)
         if error is not None:
             self.failed(error)
-        elif _stream_abandoned(stream):
+        # AIxCoding gateway status v2: a non-owned trace stays loop-owned on abandonment (src/chrys/service/aixcoding/gateway_status)
+        elif self._owned and _stream_abandoned(stream):
             self._trace.abandon()
 
     def wrap_awaitable(self, awaitable: Awaitable[ChatResponse[Any]]) -> Awaitable[ChatResponse[Any]]:

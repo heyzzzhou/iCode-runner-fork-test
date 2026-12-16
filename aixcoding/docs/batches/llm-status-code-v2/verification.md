@@ -569,5 +569,39 @@ uv run python aixcoding/tools/check_docs.py --closure
 `git diff --check` 无告警。`test-plan.md` 覆盖映射经 markdown-it 复析：表格 13 行完整（末行为 T33），
 finding-4 注记为独立 blockquote。
 
+## 2026-12-16：流式建流失败追码（design §十三，待签认）
+
+现场：内网 v0.38.0-dev-7e224b1，流式请求 `stream:true`（profile `qwen_chat_long`）建流阶段 HTTP 401，
+响应头 `x-csas-status-code: S00RA003`，body contract B；TUI 无 `(S00RA003)`。CD run `49548900355`
+commit `7e224b18` 已确认含全部既有修复，排除版本缺口。
+
+改动（worktree）：`src/chrys/service/llm/observer.py` `attach_stream` 全流挂 cleanup hook（+4/−6），
+`_close_dropped_stream` abandon 分支保留 owned 守卫；`aixcoding/tests/llm/test_gateway_status_v2.py` 新增 T34/T35/T36/T37 四条；
+`design.md` §十三 + R2 清单 + 2 条定制点登记；requirements §9 / test-plan T34-T37 / plan 增补节。
+
+```
+uv run pytest aixcoding/tests/llm/test_gateway_status_v2.py -n0 -q -k "stream_open_http_401 or stream_success_non_owned or dropped_stream_cleanup or stream_failure_owned"
+uv run pytest aixcoding/tests/llm/test_gateway_status_v2.py -n0 -q
+uv run pytest aixcoding/tests/llm -n0 -q -m "not integration and not gc_calibration"
+uv run pytest tests/service/llm/test_observer.py -n0 -q -m "not integration and not gc_calibration"
+uv run ruff check src/chrys/service/llm/observer.py aixcoding/tests/llm/test_gateway_status_v2.py
+uv run ruff format --check src/chrys/service/llm/observer.py aixcoding/tests/llm/test_gateway_status_v2.py
+uv run python aixcoding/tools/gen_customizations.py
+uv run python aixcoding/tools/check_docs.py
+```
+
+结果（逐条）：新增 4 例 **4 passed**；网关文件 **143 passed**；定制 llm 全量 **300 passed**；
+上游 observer **13 passed**（该 13 例仅覆盖 `intermediate_text_signal`，**不作为 stream 所有权证据**；
+所有权语义由新增 T35/T36/T37 与独立审查确立）；ruff check **All checks passed**、format **2 files already formatted**；
+`gen_customizations.py` 跟踪树内（`ERROR src/chrys` / `ERROR aixcoding`）**0 error**（新增两 marker 均已登记，
+其余为既有 `.workbuddy/pt-merged/**` 噪音）；`check_docs.py` **OK**。
+
+独立端到端复现（截图响应原样，非测试）确认：流式失败经 cleanup hook → `failed()` → `attach_outband_failure`
+后，`failure_facts().unified_code == "S00RA003"`，TUI 追码文本正确追加 `(S00RA003)`（脚本实跑输出
+`ident auth failed(S00RA003)`）。
+
+未验证：真实网关 live E2E（沿用批次既有风险）；`--full` 全量未跑（本次为单点增补，采用 Smart Test 等价的定向全量
+llm + 上游 observer）。签认：design §十三 **待责任人本人签认**（R10）。
+
 
 

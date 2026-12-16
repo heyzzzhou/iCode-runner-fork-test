@@ -7,7 +7,7 @@
 
 - 责任人：李海潮
 - 状态：已确认
-- 确认日期：2026-12-09
+- 确认日期：2026-12-16
 - 确认意见：无特殊意见
 - 开发 AI：llm-status-code-v2 原实施会话（现有提交未记录模型标识）；Blocker 修复与文档补充为 CodeBuddy 主会话
 - 评审 AI：CodeBuddy `code-explorer` 子代理（独立只读会话，两轮：初评 + blocker 修复复审）
@@ -188,4 +188,24 @@
   - **R2-3**：`model-queue-client/design.md` 的确认日期曾由 2026-12-04 改为 2026-12-15 而确认意见未变。
     责任人已选择恢复原日期 2026-12-04，该文件相对 HEAD 无改动；`queue_frames.py` 的读取口径变更
     以 `llm-status-code-v2/design.md` §十二（确认意见⑩ / ⑪）为签认依据。
+
+## 2026-12-16 评审轮次：流式建流失败追码（design §十三，**待责任人签认**）
+
+- 轮次：独立只读审查 1 轮（CodeBuddy `verifier` 子代理），结论「有条件通过」。
+- 评审对象：`src/chrys/service/llm/observer.py` 的 `attach_stream` / `_close_dropped_stream` 两处改动
+  （+4/−6）、`aixcoding/tests/llm/test_gateway_status_v2.py` 四条新测试、design §十三与活文档同步。
+- 通过项（独立复核）：(a) `attach_outband_failure` 确在 `failed()` 的 ownership guard 之前，non-owned 失败仍挂
+  carrier；(b) 成功 finalize / abandon 对 non-owned 走空路径，owned 行为与改动前等价；(c) 两条 LLM 客户端经同一
+  `attach_stream` 收口，无需分别修；(d) 测试真实驱动 `ResponseStream` cleanup 全链路，未 mock 挂载逻辑。
+- 审查发现（3 项，均已修复并复验）：
+  1. **R2-1 行数失真（minor）**：design/plan 写 `+2/−2`，实际 `+4/−6`（含 2 行 marker 注释）。已更正 4 处。
+  2. **R2-2 验证证据错配（medium）**：`tests/service/llm/test_observer.py` 13 例只覆盖 `intermediate_text_signal`，
+     被误当作 stream/所有权无回归证据。已在 design §13.7、requirements §9.3、verification 明确该 13 例的定位，
+     并新增 T35/T36/T37 三条用例真正锚定所有权语义（owned 失败、non-owned 成功/abandon 四组合）。
+  3. **R2-3 覆盖缺口（medium）**：原两条用例只覆盖 non-owned 失败。已补 owned 失败与 `_close_dropped_stream`
+     四组合用例，现四条流式测试全过。
+- 复验结果：新增 4 例 4 passed；网关文件 143 passed；定制 llm 全量 300 passed；上游 observer 13 passed；
+  ruff check / format 全绿；`gen_customizations.py` 跟踪树内 0 error（两 marker 已登记）；`check_docs.py` OK。
+- 治理状态：代码已按责任人「帮我修复，我重新签认」授权先行落地（ADR-0012 签认后行的已知偏差，如实记录）；
+  **design.md §十三 顶部四栏待责任人本人签认（R10），签认前不得视为已批准**。签认后本轮次即闭合。
 

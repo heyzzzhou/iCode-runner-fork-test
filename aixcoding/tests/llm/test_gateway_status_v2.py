@@ -977,3 +977,154 @@ def test_non_gateway_body_code_does_not_steer_the_verdict() -> None:
     attach_outband_failure(exc)
     assert read(exc) is None
     assert classify_error(exc).retryable is True
+
+
+# --- stream-side out-of-band failure (a real HTTP 401 while opening the SSE stream) --
+
+
+def _stream_401(code: str, *, message: str) -> BaseException:
+    """The exact shape the gateway sent: contract B body + status-code response header, wrapped by the LLM client."""
+    from openai import APIStatusError
+
+    from chrys.foundation.errors.route import ROUTE_EXTENSION_KEY, RouteFacts, origin_of
+    from chrys.kernel.exceptions import ChatClientException
+
+    body = {"success": False, "message": message, "code": 401, "detail": "token is empty", "result": None, "e": None}
+    request = httpx.Request("POST", "http://81.89.182.150/aicoding/api/v3/chat/completions")
+    target = origin_of(str(request.url))
+    assert target is not None
+    request.extensions[ROUTE_EXTENSION_KEY] = RouteFacts(target, None, first_hop_reached=True)
+    response = httpx.Response(401, headers={"x-csas-status-code": code}, request=request, json=body)
+    sdk_error = APIStatusError(message, response=response, body=body)
+    return ChatClientException(f"Chat Completions request failed: {message}", inner_exception=sdk_error)
+
+
+def _trace_stub() -> SimpleNamespace:
+    """The exchange trace methods the stream hooks touch on a failing, non-owned stream."""
+    return SimpleNamespace(chunk_observed=lambda **_: None, finished=lambda **_: None, abandon=lambda: None)
+
+
+async def _consume_failing_stream(stream: Any) -> BaseException | None:
+    try:
+        async for _ in stream:
+            pass
+    except BaseException as exc:
+        return exc
+    return None
+
+
+def test_stream_open_http_401_attaches_carrier_via_cleanup_hook() -> None:
+    """A stream that fails while opening (HTTP 401, no SSE frame) still gets its 8-digit code attached.
+
+    The main agent's trace is non-owned, so this only works because the cleanup
+    hook is installed on every stream and ``failed()`` attaches the carrier before
+    the ownership guard. Regression anchor for the 2026-12-16 fix: previously the
+    hook was installed only for owned streams, so this failure lost the code.
+    """
+    from chrys.kernel import ResponseStream
+    from chrys.service.llm.observer import ExchangeRecorder
+
+    wrapped = _stream_401("S00RA003", message="身份验证未通过，请重新登录。")
+
+    async def updates() -> Any:
+        raise wrapped
+        yield  # pragma: no cover - makes this an async generator
+
+    stream = ResponseStream(updates())
+    recorder = ExchangeRecorder(trace=_trace_stub(), owned=False)
+    recorder.attach_stream(stream)
+
+    caught = asyncio.run(_consume_failing_stream(stream))
+
+    assert caught is wrapped
+    carrier = read(caught)
+    assert carrier is not None
+    assert (carrier.status, carrier.unified_code, carrier.err_code) == (401, "S00RA003", "")
+    facts = failure_facts(caught)
+    assert facts is not None and facts.unified_code == "S00RA003"
+    assert append_unified_code("身份验证未通过，请重新登录。", facts).endswith("(S00RA003)")
+
+
+def test_stream_open_http_401_non_owned_trace_is_not_closed() -> None:
+    """The carrier is attached without closing a trace the loop still owns."""
+    from chrys.kernel import ResponseStream
+    from chrys.service.llm.observer import ExchangeRecorder
+
+    closed: list[str] = []
+    trace = SimpleNamespace(
+        chunk_observed=lambda **_: None,
+        finished=lambda **kwargs: closed.append("finished"),
+        abandon=lambda: closed.append("abandon"),
+    )
+    wrapped = _stream_401("S00RA003", message="身份验证未通过，请重新登录。")
+
+    async def updates() -> Any:
+        raise wrapped
+        yield  # pragma: no cover
+
+    stream = ResponseStream(updates())
+    recorder = ExchangeRecorder(trace=trace, owned=False)
+    recorder.attach_stream(stream)
+    asyncio.run(_consume_failing_stream(stream))
+
+    assert read(wrapped) is not None
+    assert closed == []
+
+
+def test_dropped_stream_cleanup_respects_trace_ownership() -> None:
+    """The cleanup hook's ownership guard: only an owned, abandoned stream is abandoned.
+
+    Drives the real ``_close_dropped_stream`` decision with the stream-state
+    fields it actually reads (``_stream_error`` / ``_abandoned``). This is the
+    regression risk from installing the hook on every stream: a non-owned trace
+    must stay loop-owned on both the success and abandon paths.
+    """
+    from chrys.service.llm.observer import ExchangeRecorder
+
+    def run(*, owned: bool, error: Exception | None, abandoned: bool) -> list[str]:
+        events: list[str] = []
+        trace = SimpleNamespace(
+            chunk_observed=lambda **_: None,
+            finished=lambda **kwargs: events.append("finished"),
+            abandon=lambda: events.append("abandon"),
+        )
+        recorder = ExchangeRecorder(trace=trace, owned=owned)
+        stream = SimpleNamespace(_stream_error=error, _abandoned=abandoned)
+        recorder._close_dropped_stream(stream)
+        return events
+
+    # Success path (no error, no abandon): the hook is inert for both ownerships.
+    assert run(owned=False, error=None, abandoned=False) == []
+    assert run(owned=True, error=None, abandoned=False) == []
+    # Abandoned non-owned: still loop-owned, never abandoned here (the guard added in the fix).
+    assert run(owned=False, error=None, abandoned=True) == []
+    # Abandoned owned: pre-existing behaviour preserved — the exchange is abandoned.
+    assert run(owned=True, error=None, abandoned=True) == ["abandon"]
+
+
+def test_stream_failure_owned_trace_is_still_closed() -> None:
+    """Owned streams keep the pre-change behaviour: a stream failure closes the exchange."""
+    from chrys.foundation.trajectory.event_types import ExchangeOutcome
+    from chrys.kernel import ResponseStream
+    from chrys.service.llm.observer import ExchangeRecorder
+
+    finished: list[ExchangeOutcome] = []
+    outcome_stub = SimpleNamespace(
+        chunk_observed=lambda **_: None,
+        finished=lambda outcome, **kwargs: finished.append(outcome),
+        abandon=lambda: None,
+    )
+    wrapped = _stream_401("S00RA003", message="身份验证未通过，请重新登录。")
+
+    async def updates() -> Any:
+        raise wrapped
+        yield  # pragma: no cover
+
+    stream = ResponseStream(updates())
+    recorder = ExchangeRecorder(trace=outcome_stub, owned=True)
+    recorder.attach_stream(stream)
+    caught = asyncio.run(_consume_failing_stream(stream))
+
+    assert caught is wrapped
+    assert read(wrapped) is not None
+    assert finished == [ExchangeOutcome.ERROR]

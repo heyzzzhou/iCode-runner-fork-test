@@ -138,4 +138,20 @@ R2 表、登记表（`tui-error-shows-unified-code` 计数 1→7）与 design �
 
 两项裁决与 T33 增补均已由责任人签认，粘贴文本已完成使命，此处不再重复（见 `design.md` 第 6 行确认意见）。
 
+## 增补：流式建流失败追码（2026-12-16）
+
+| 步骤 | 状态 | 产物 |
+|---|---|---|
+| 需求/验收 | 完成 | `requirements.md` §9 |
+| design（§十三，含备选/R2/登记） | AI 起草完成，**待责任人签认** | `design.md` §十三 + R2 清单 + 2 条定制点登记 |
+| test-plan 覆盖矩阵 | 完成 | T34 / T35 / T36 / T37 四行 |
+| 实施：observer.py +4/−6 | 完成 | `attach_stream` 全流挂 cleanup hook；`_close_dropped_stream` abandon 保留 owned 守卫 |
+| 测试：T34 / T35 / T36 / T37 | 完成，通过 | `aixcoding/tests/llm/test_gateway_status_v2.py` 四条新例 |
+| 验证 | 完成 | `verification.md` 2026-12-16 节 |
+| 双 AI 自审 | 待进行 | `self-review.md` 追加 2026-12-16 轮次 |
+| 责任人签认 | **待办** | design.md 顶部四栏 + §十三 由责任人本人填写 |
+
+> 续接入口：责任人签认 design §十三 后，完成双 AI 自审并追加 `self-review.md`，即可随 PR 交付。
+> 代码已按「帮我修复，我重新签认」授权先行落地；签认前不得视为已批准（R10）。
+
 

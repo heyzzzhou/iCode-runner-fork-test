@@ -64,6 +64,10 @@
 | §8.1.2 读取节点同源、单节点属性异常不遮蔽、链不可遍历不顶替原异常 | T29、T30、T31 |
 | §8.1.2 已知边界（自带 HTTP 状态的节点不下钻） | T32 |
 | §8.1.3 门槛可达面（`err_code` 宽松规则在链上不变） | T33 |
+| §9.3 流式建流 HTTP 401 经 cleanup hook 追码 | T34 |
+| §9.3 non-owned 流失败不关闭/abandon trace | T35 |
+| §9.3 owned 流失败仍以 ERROR 关闭 exchange | T36 |
+| §9.3 `_close_dropped_stream` owned/non-owned × 成功/abandon 四组合 | T37 |
 
 > 覆盖边界（PR #183 复审 finding-4，仅记录）：T26 覆盖的是**经 `translate`** 的终态识别；
 > `terminal_queue_rejection` 的独立路径（不经 `translate`，仅靠异常 `.code` 属性、无 body）在包装下

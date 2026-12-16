@@ -139,3 +139,28 @@
 3. 未包装输入的行为零变化：既有回归用例全绿（`aixcoding/tests/llm` 286 例基线不回归）。
 4. 差异面只落在 `src/chrys/service/aixcoding/**` 与 `aixcoding/tests/**`。
 5. 遍历健壮性：单个节点属性抛异常时被跳过；整条链无法遍历时不得用新异常顶替原始失败。
+
+## 9. 流式建流失败的带外追码（2026-12-16）
+
+### 9.1 背景与问题
+
+主对话的**流式**请求（`stream:true`）在建流阶段收到真实 HTTP 401（响应头 `x-csas-status-code: S00RA003`，
+body 为 contract B），TUI 展示了网关文案但未追加 `(S00RA003)`。既有带外挂载只覆盖非流式失败，流式失败未纳入。
+
+### 9.2 目标
+
+1. 流式请求在建流阶段（SDK 抛 `APIStatusError`、被包成 `ChatClientException`）失败时，仍能沿响应头挂上 carrier，
+   `failure_facts().unified_code` 拿到 8 位码，TUI 追加 `(S00…)`。
+2. 不改变 trace 所有权：non-owned 流的失败只挂 carrier，不关闭/abandon 由 loop 持有的 trace。
+3. 不改动码表、识别门槛、重试语义、ACP/日志口径；非流式行为逐字不变。
+
+### 9.3 验收标准
+
+1. 真实 `APIStatusError`（响应头 `S00RA003`）→ `ChatClientException` → 真实 `ResponseStream`（生成器抛错）→
+   `ExchangeRecorder(owned=False)`，消费流后冒出的异常带 carrier，`failure_facts().unified_code == "S00RA003"`，
+   TUI 追码文本含 `(S00RA003)`。
+2. 上述失败中，non-owned trace 的 `finished` / `abandon` 均未被调用。
+3. 既有网关测试（143 例）、定制 llm 全量（300 例）、上游 observer（13 例）零回归；owned 流失败与
+   non-owned 成功/abandon 的所有权语义由定向用例锚定。
+
+详见 `design.md` §十三。
