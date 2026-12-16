@@ -220,3 +220,27 @@
 - 作者侧复验：新增测试、网关文件与定制 llm 套件结果见 `verification.md` 2026-12-16 整改节。
 - 复审范围（评审侧）：仅审增量——design ⑫ 与「待签认」清理、B-2 落盘与 T38、CI 绿。
 
+
+## 2026-12-16 方案切换轮次：§十三 改用方案 X（wire_client 单点挂载）
+
+- 轮次：责任人裁决切换方案（未合并前）→ 作者侧实现 + 全量验证 → 独立只读评审 1 轮 → 作者侧整改 → 复验。
+- 评审对象：`src/chrys/service/llm/wire_client.py`（+9/−1 流出口接线）、`attach.py`（`install_stream_failure_hook`）、
+  `observer.py` 回退（与 main 逐字一致）、测试 T34–T40 七条（评审整改后为 T34–T41 八条）、design §十三 方案 X 改写稿。
+- 独立评审结论：**通过**（无 blocker / 无 major）。方案三点目标（无 trace 也挂码、上游所有权守卫零触碰、
+  `@final _inner_get_response` 单点覆盖三协议）逐项复核成立；时序契约（`__anext__` 失败 → `_stream_error`
+  置位 → cleanup hooks → 清空 → re-raise）与吞错范围逐行核实；marker 与登记精确对账。
+- 评审发现（2 minor，均采纳修复并复验）：
+  1. 安装侧 `except Exception: pass` 完全静默，特性失效将无痕迹（且与 §9「降级可查可追溯」不符）。
+     已改为降级记一行 `_detail_logger.debug`（与同模块 `attach_outband_failure` 的降级日志同形）。
+  2. （可选）成功流缺独立锚定（旧 T37 的 success 行随回退删除）。已补 T41
+     `test_a_succeeding_stream_flows_through_the_hook_unchanged`：成功流经 wire 出口 finalize，终响应逐字不变。
+- 环境备注（评审 AI 提出，非本改动引入、未处理）：仓库根 `.workbuddy/`、`.codebuddy/`、`$null`、`NUL`、
+  `mock_gateway.py` 等未跟踪残留物使 `gen_customizations.py --strict` 恒有 72 条 scratch 噪音
+  （跟踪树内 0 错误）；建议责任人事后另行清理。
+- 评审 AI 独立复验证据：`tests/service/llm/` 全目录 2390 passed；分层与惰性导入守卫 238 passed；
+  `git diff main_aixcoding_cli -- src/chrys/service/llm/observer.py` 为空；`gen_customizations.py --report`
+  注册行与 marker 对账成功；ty 三平台全过。
+- 作者侧复验（整改后）：网关文件 **148 passed**、定制 llm 全量 **305 passed**、上游镜像 **48 passed**、
+  ruff check / format 全绿（详见 `verification.md` 2026-12-16 方案切换节）。
+- 治理状态：代码按责任人 2026-12-16 的明确指令先行落地（ADR-0012 偏差，经确认意见⑬追认闭环）；
+  **design.md §十三 方案切换已由责任人签认（确认意见⑬，R10）**，签认句尾过时引语经本人指令修正为「现予确认」。

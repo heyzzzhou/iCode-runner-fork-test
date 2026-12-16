@@ -625,5 +625,54 @@ git diff --check 94ccff9d..<head>
 落盘清单：design §13.9 副作用与接受记录 + §五逐行归属 §十三行 + §六三条隐式假设；requirements §9.2.3/§9.3 改为事实；
 test-plan 补 T34–T38；self-review 追加整改复审节。未改上游代码（observer.py 仍为 a6aac695 的 +4/−6）。
 
+## 2026-12-16 方案切换复验（§十三 方案 X：wire_client 单点挂载）
+
+责任人裁决把 §十三 实现由 observer.py（⑫ 所签，未合并）切换为方案 X，本节记录切换后的验证。
+改动（worktree）：`src/chrys/service/llm/observer.py` 回退至与 `main_aixcoding_cli` 逐字一致
+（`git diff main_aixcoding_cli -- <file>` 为空）；`src/chrys/service/llm/wire_client.py` +9/−1（流出口接线，
+单 marker）；定制包 `attach.py` +39/−5（新增 `install_stream_failure_hook` + docstring 扩展；含评审整改：
+安装失败降级记 detail debug）、`__init__.py` +2/−1（导出）；测试文件改写（旧 seam 测试 5 条替换为
+T34–T41 八条）；design/test-plan/requirements/plan/error-pipeline 同步改写。
+
+```
+uv run pytest aixcoding/tests/llm/test_gateway_status_v2.py -n0 -q -k "stream"
+uv run pytest aixcoding/tests/llm/test_gateway_status_v2.py -n0 -q -m "not integration and not gc_calibration"
+uv run pytest tests/service/llm/test_wire_client.py tests/service/llm/test_observer.py -n0 -q -m "not integration and not gc_calibration"
+uv run pytest aixcoding/tests/llm -n8 -q -m "not integration and not gc_calibration"
+uv run ruff check src/chrys/service/llm/wire_client.py src/chrys/service/llm/observer.py src/chrys/service/aixcoding/gateway_status/attach.py src/chrys/service/aixcoding/gateway_status/__init__.py aixcoding/tests/llm/test_gateway_status_v2.py
+uv run ruff format --check <同上 5 文件>
+uv run ty check --error-on-warning --python-platform win32 src/chrys   # linux / darwin 同
+uv run python aixcoding/tools/gen_customizations.py --strict
+uv run python aixcoding/tools/check_docs.py
+uv run python aixcoding/tools/check_docs.py --closure
+uv run python aixcoding/tools/verify.py --smart --paths <5 个改动路径>
+```
+
+结果（逐条，Windows / 本次实际执行）：流式定向 **20 passed**；网关文件 **148 passed**；
+上游 `test_wire_client.py` + `test_observer.py` **48 passed**（接线文件的上游镜像回归）；
+定制 llm 全量 **305 passed**；ruff check **All checks passed**（1 处导入序自动修复后复检干净）、
+format 全部 **already formatted**；ty **win32 / linux / darwin 全部 All checks passed**；
+`gen_customizations.py --strict` 跟踪树内（src / aixcoding / tests）**0 error**（72 条 ERROR 全部位于
+未跟踪的 `.workbuddy/pt-merged/**` 测试夹具噪音，与前两轮基线一致；新 marker
+`stream-outband-carrier-attach` 落点 wire_client.py 已登记，observer.py 两行旧登记随回退撤销后无孤儿）；
+`check_docs.py` 与 `--closure` 均 **OK**（37 ADR / 61 design / 60 self-review）。
+
+统一入口全量（`uv run python aixcoding/tools/verify.py --smart --paths <5 个改动路径>`，本机）：上游
+**12,536 passed / 25 failed**——25 例全部为同一测试
+`tests/service/tools/test_search_paths.py::test_windows_long_search_roots_preserve_globs_and_avoid_long_cwd`
+的参数化变体（Windows 长路径环境问题）；定制全量 **1,705 passed / 49 failed**，失败集中于三个既有环境文件：
+`packaging/test_macos_pkg.py`（22，macOS 专用）、`internal_installer/test_install_internal_mirror_scripts.py`
+（21，即 2026-12-10 节记录的首个失败文件，本机缺 `pwsh`）、`telemetry/test_binary_cd.py`（6）。
+
+**失败归属甄别（与本改动无关的证据）**：① 四个失败文件对本改动触及的模块（`service.llm.*` /
+`gateway_status`）**零导入边**（grep 核实）；② 直接相关的套件全绿——`aixcoding/tests/llm`（148 / 305）、
+上游 `tests/service/llm` 镜像（48），失败清单中无任何 llm 用例；③ 同签名失败在 2026-12-10 / 12-11 /
+12-15 各节已有记录（Windows 长路径 / 缺 `pwsh` / vendored ripgrep / safe-delete）。结论：延续批次既有
+口径——本机全量失败不作为本批次证据，以直接相关的定向全绿为准；上游全量 12,536 passed 亦表明上游
+回归面整体无恙。
+
+未验证：真实网关 live E2E（沿用批次既有风险）。签认状态：§十三 方案切换待责任人确认意见⑬签认（R10），
+签认后修正正文引用再交付（见 `plan.md` 待办）。
+
 
 

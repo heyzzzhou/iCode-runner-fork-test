@@ -3,8 +3,7 @@
 - 责任人：李海潮
 - 状态：已确认
 - 确认日期：2026-12-16
-- 确认意见：无特殊意见，若必须更改上游代码，尽量少而集中，或者新增定制文件，然后导入到上游文件里。2026-12-08 追认：①R2 清单新增 2 行测试夹具——tests/foundation/i18n/_error_catalog_oracle_ids.py（+1）、tests/app/tui/screens/test_model_config_test_button.py（+5/−2）；②展示例外集（context_overflow / content_filtered / stream_truncated 保留模板，其余上游文案优先，方案 A）；③帧内 8 位码统一使用 error_code 字段。2026-12-08 重签（选项二）：④ACP hint 保持分类模板，上游文案只进展示消息，新增定制点 hint-behind-provider-text、acp-hint-keeps-template；⑤R2 行数按实际更新（display.py +59、acp/errors.py +22/−7、facts.py +10/−1、event_handlers.py +37/−11、observer.py +11、failures.py +2、test_model_config_test_button.py +7/−3、test_error_display.py +63/−1）；方案与验收结论不变。2026-12-09 追认：⑥TUI 错误/重试/子 Agent 暂停消息在 unified_code 非空时追加 (S00…)，ACP message/hint 与日志保持不变；新增定制点 tui-error-shows-unified-code。2026-12-10 追认：⑦R2 清单按实际快照修正，event_handlers.py 由 +37/−11 调整为 +46/−13；新增 on_queue_status 优先按 raw 中的统一码判定排队拒绝是否保留重试卡，复用 llm-status-code-adaptation:tui-keep-retry-card-on-retryable-rejection，不新增 marker；其余方案与验收结论不变。2026-12-10 追认：⑧govern R2/R3 门禁对账补登——4 个测试夹具的 `# AIxCoding gateway status v2:` 标记登记为定制点 test-unified-code-fixture、test-provider-text-kind、test-provider-text-msgid、test-rollback-renderer-code；R2 清单新增 tests/orchestration/engine/test_rollback_swap.py（+4/−1），3 行测试夹具行数按实际更新；方案与验收结论不变。2026-12-11 追认：⑨接受第 3 轮复审结论：blocker-1（QA/QP 别名可重试）接受为已知风险，维持“R 域不重试、其余重试”，后续重试策略调整时统一处理；blocker-3（无 trace 调用不挂 carrier）维持非目标；其余 7 项整改已复测确认。本轮 R2 清单 4 文件行数与登记计数 1→7 一并追认，行数按主干 merge-base 实际值修正 test_model_config_test_button.py 为 +32/−3，§十一补登死代码清理记录；error-pipeline.md 场景二示例输出已改为 retryable=true。方案与验收结论不变。2026-12-15 追认：⑩§十二 增补（包装异常链读取）方案通过：节点选择集中到 gateway_status.translate.gateway_node，流内识别与排队帧字段读取读同一节点，链上无网关节点时读顶层（与改动前逐字一致）；零上游改动；新增行为锚定 T24–T32，aixcoding/tests/llm 295 passed。独立复审 major-2 裁决：保留；minor-5 裁决：补一条链上门槛用例钉住现状。方案与验收结论不变。2026-12-15 追认：⑪§12.5 第 7 条与 test-plan T33（链上内层 err_code 宽松规则门槛用例，仅锚定现状、不放宽也不收紧）通过，签认后实施。2026-12-16 追认：⑫§十三增补（流式建流失败经 cleanup hook 挂载带外网关码）方案通过：全部流均挂 cleanup hook，abandon 收尾保留 owned 守卫；R2 清单新增 observer.py（§十三增补）+4/−6，新点 stream-outband-carrier-attach、stream-abandon-stays-owned（复用 outband-carrier-attach，计数不变）。副作用裁决（B-2）：接受——主回合流式失败的带外 carrier 首次经 classify.py 的 retryable 覆盖 transient，ACP failure_fields 的 errorCode/retryable 随之生效；此为本人 2026-12-10 确认的“R 域不重试、其余重试”统一规则贯通至流式路径，非新语义，requirements §9.2.3 与 PR 描述的非目标按事实改写，并补真实流 R 域与非 R 码各一例、带 __cause__、断言 classify_error().retryable 跟随 carrier 的测试。ADR-0012 偏差一并追认：代码先于签认落地系按本人 2026-12-16「帮我修复，我重新签认」授权，现予确认。方案与验收结论不变。
-
+- 确认意见：无特殊意见，若必须更改上游代码，尽量少而集中，或者新增定制文件，然后导入到上游文件里。2026-12-08 追认：①R2 清单新增 2 行测试夹具——tests/foundation/i18n/_error_catalog_oracle_ids.py（+1）、tests/app/tui/screens/test_model_config_test_button.py（+5/−2）；②展示例外集（context_overflow / content_filtered / stream_truncated 保留模板，其余上游文案优先，方案 A）；③帧内 8 位码统一使用 error_code 字段。2026-12-08 重签（选项二）：④ACP hint 保持分类模板，上游文案只进展示消息，新增定制点 hint-behind-provider-text、acp-hint-keeps-template；⑤R2 行数按实际更新（display.py +59、acp/errors.py +22/−7、facts.py +10/−1、event_handlers.py +37/−11、observer.py +11、failures.py +2、test_model_config_test_button.py +7/−3、test_error_display.py +63/−1）；方案与验收结论不变。2026-12-09 追认：⑥TUI 错误/重试/子 Agent 暂停消息在 unified_code 非空时追加 (S00…)，ACP message/hint 与日志保持不变；新增定制点 tui-error-shows-unified-code。2026-12-10 追认：⑦R2 清单按实际快照修正，event_handlers.py 由 +37/−11 调整为 +46/−13；新增 on_queue_status 优先按 raw 中的统一码判定排队拒绝是否保留重试卡，复用 llm-status-code-adaptation:tui-keep-retry-card-on-retryable-rejection，不新增 marker；其余方案与验收结论不变。2026-12-10 追认：⑧govern R2/R3 门禁对账补登——4 个测试夹具的 `# AIxCoding gateway status v2:` 标记登记为定制点 test-unified-code-fixture、test-provider-text-kind、test-provider-text-msgid、test-rollback-renderer-code；R2 清单新增 tests/orchestration/engine/test_rollback_swap.py（+4/−1），3 行测试夹具行数按实际更新；方案与验收结论不变。2026-12-11 追认：⑨接受第 3 轮复审结论：blocker-1（QA/QP 别名可重试）接受为已知风险，维持“R 域不重试、其余重试”，后续重试策略调整时统一处理；blocker-3（无 trace 调用不挂 carrier）维持非目标；其余 7 项整改已复测确认。本轮 R2 清单 4 文件行数与登记计数 1→7 一并追认，行数按主干 merge-base 实际值修正 test_model_config_test_button.py 为 +32/−3，§十一补登死代码清理记录；error-pipeline.md 场景二示例输出已改为 retryable=true。方案与验收结论不变。2026-12-15 追认：⑩§十二 增补（包装异常链读取）方案通过：节点选择集中到 gateway_status.translate.gateway_node，流内识别与排队帧字段读取读同一节点，链上无网关节点时读顶层（与改动前逐字一致）；零上游改动；新增行为锚定 T24–T32，aixcoding/tests/llm 295 passed。独立复审 major-2 裁决：保留；minor-5 裁决：补一条链上门槛用例钉住现状。方案与验收结论不变。2026-12-15 追认：⑪§12.5 第 7 条与 test-plan T33（链上内层 err_code 宽松规则门槛用例，仅锚定现状、不放宽也不收紧）通过，签认后实施。2026-12-16 追认：⑫§十三增补（流式建流失败经 cleanup hook 挂载带外网关码）方案通过：全部流均挂 cleanup hook，abandon 收尾保留 owned 守卫；R2 清单新增 observer.py（§十三增补）+4/−6，新点 stream-outband-carrier-attach、stream-abandon-stays-owned（复用 outband-carrier-attach，计数不变）。副作用裁决（B-2）：接受——主回合流式失败的带外 carrier 首次经 classify.py 的 retryable 覆盖 transient，ACP failure_fields 的 errorCode/retryable 随之生效；此为本人 2026-12-10 确认的“R 域不重试、其余重试”统一规则贯通至流式路径，非新语义，requirements §9.2.3 与 PR 描述的非目标按事实改写，并补真实流 R 域与非 R 码各一例、带 __cause__、断言 classify_error().retryable 跟随 carrier 的测试。ADR-0012 偏差一并追认：代码先于签认落地系按本人 2026-12-16「帮我修复，我重新签认」授权，现予确认。方案与验收结论不变。2026-12-16 追认：⑬§十三方案切换（方案 X）通过：流式建流失败的带外挂载由 observer.py 两处守卫级改动（⑫ 所签）改为 wire_client.py `_inner_get_response` 流出口单点接线（+9/−1，单 marker）+ 定制包 `attach.py::install_stream_failure_hook`（幂等全吞错）；observer.py 回退至上游原状，原 R2 行与 stream-abandon-stays-owned 登记随回退撤销，stream-outband-carrier-attach 落点改记 wire_client.py；本切换取代 ⑫ 对 §十三方案的裁决，⑫ 的 B-2 副作用接受裁决（语义不变）由本条沿用确认；由此新增覆盖「无 trace 裸客户端流失败」场景，非流式无 trace 仍为非目标。测试改锚定真实 `_inner_get_response`（T34–T41 八条），requirements §9.2/§9.3 同步改写。ADR-0012 偏差一并追认：代码先于 ⑬ 签认落地系按本人 2026-12-16 的明确指令先行实施，现予确认。方案与验收结论不变。
 > （R10）以上四栏由责任人本人填写，AI 不代填；本批次含 R2 改动，签认前不动上游代码。
 
 > **2026-12-10 增补（R2 行数修正已追认）**：责任人已确认 `S00R` 系列不重试、其他 `S00…` 码均重试，
@@ -156,7 +155,7 @@ HTTP 状态即真实值，`kind` 保持现行判定；`retryable` 由定制层�
 | `src/chrys/foundation/errors/display.py` | 新 msg `error.kind.provider_text` + `describe_error` 优先分支（2 处）+ `hint_ref`（1 处），三处不相邻各自打标；`_provider_text` 折叠单行（多行文案在单行面上会变 U+FFFD） | +63 | 新点 `provider-text-display`、`hint-behind-provider-text` |
 | `src/chrys/app/tui/screens/main/event_handlers.py` | `on_error` 的 `with_raw` 去重条件；经定制包 `append_unified_code` 给错误/重试/暂停消息追加 `(unified_code)`；`on_queue_status` 优先按 raw 中的统一码判定排队拒绝是否保留重试卡 | +37/−10（另 v1.10 增补 +7/−5） | 新点 `tui-display-not-repeated-as-raw`、`tui-error-shows-unified-code`；复用 `llm-status-code-adaptation:tui-keep-retry-card-on-retryable-rejection` |
 | `src/chrys/service/llm/observer.py` | `ExchangeRecorder.failed` 前置的 carrier 挂载钩子 | +11 | 新点 `outband-carrier-attach` |
-| `src/chrys/service/llm/observer.py`（§十三增补） | `attach_stream` 对所有流挂 cleanup hook（此前仅 owned）；`_close_dropped_stream` 的 abandon 收尾保留 owned 守卫 | +4/−6 | 复用 `outband-carrier-attach`（同文件挂载语义，计数不变）；新点 `stream-outband-carrier-attach`、`stream-abandon-stays-owned` |
+| `src/chrys/service/llm/wire_client.py`（§十三增补，2026-12-16 方案切换） | `_inner_get_response` 流出口 lazy 调定制包 `install_stream_failure_hook`（try/import + 全吞错，单 marker；`observer.py` 原 §十三两处改动随切换整体回退至上游原状） | +9/−1 | 新点 `stream-outband-carrier-attach`（原 `stream-abandon-stays-owned` 登记随回退撤销） |
 | `src/chrys/foundation/errors/classify.py` | `classify_error` 读取 carrier 的 `retryable` 并覆盖 `transient`；属性读取 + `bool` 守卫 + 全吞错 | +8 | 新点 `gateway-retryable-override` |
 | `locales/chrys.pot`、`locales/zh-Hans/LC_MESSAGES/chrys.po` | 新增 msgid `error.kind.provider_text`（zh 译文 `{message}`） | 再生成 | 生成物，无 marker |
 | `tests/foundation/i18n/_error_catalog_oracle_ids.py` | 登记新 msgid（oracle 夹具与目录必须同批更新） | +2 | 新点 `test-provider-text-msgid` |
@@ -168,8 +167,7 @@ HTTP 状态即真实值，`kind` 保持现行判定；`retryable` 由定制层�
 | id | 落点 | marker 锚（prefix） | 预期计数 | 接入点 | risk | removal_condition |
 |---|---|---|---|---|---|---|
 | llm-status-code-v2:outband-carrier-attach | src/chrys/service/llm/observer.py | AIxCoding gateway status v2: attach the gateway carrier to an out-of-band failure | 1 | ExchangeRecorder.failed | 中 | 〔上游等价能力〕上游对带外网关失败提供结构化失败信号时 |
-| llm-status-code-v2:stream-outband-carrier-attach | src/chrys/service/llm/observer.py | AIxCoding gateway status v2: attach the gateway carrier to a stream that fails before finalizing | 1 | ExchangeRecorder.attach_stream | 中 | 〔上游等价能力〕上游流失败路径自带结构化失败信号，或 cleanup hook 无条件调用 failed 时 |
-| llm-status-code-v2:stream-abandon-stays-owned | src/chrys/service/llm/observer.py | AIxCoding gateway status v2: a non-owned trace stays loop-owned on abandonment | 1 | ExchangeRecorder._close_dropped_stream | 中 | 〔上游等价能力〕上游自身已对 non-owned 流的 abandon 收尾做守卫时 |
+| llm-status-code-v2:stream-outband-carrier-attach | src/chrys/service/llm/wire_client.py | AIxCoding gateway status v2: a failed stream carries the gateway code, with or without a trace | 1 | WireClient._inner_get_response | 中 | 〔上游等价能力〕上游流失败路径自带结构化失败信号时 |
 | llm-status-code-v2:gateway-retryable-override | src/chrys/foundation/errors/classify.py | AIxCoding gateway status v2: consume the customization's retry verdict | 1 | classify_error | 中 | 〔上游等价能力〕上游分类器支持异常自带显式 retryable 覆盖时 |
 | llm-status-code-v2:provider-text-display | src/chrys/foundation/errors/display.py | AIxCoding gateway status v2: the service's own text outranks the kind template | 2 | describe_error | 中 | 〔上游等价能力〕上游支持失败异常自带展示文案时 |
 | llm-status-code-v2:hint-behind-provider-text | src/chrys/foundation/errors/display.py | AIxCoding gateway status v2: keep the verdict template behind the service's own wording | 1 | hint_ref | 低 | 〔上游等价能力〕上游把"展示原文"与"含义提示"分层时 |
@@ -199,7 +197,7 @@ HTTP 状态即真实值，`kind` 保持现行判定；`retryable` 由定制层�
 | `display.py` 上游文案优先 + `hint_ref` | 展示消息由上游唯一生产点 `describe_error` 生成，TUI/ACP/CLI 共用 | 文案选择在定制判据，上游只做优先分支（+63） |
 | `event_handlers.py` TUI 追码 + 去重 | `facts` 只在事件上，渲染函数拿不到 | 规则在定制包 `tui_copy.py`，上游每面一行调用（+37/−10） |
 | `observer.py` 带外挂 carrier | 带外失败只体现为 SDK 异常对象 | 一处 `try/import` 钩子（+11） |
-| `observer.py` §十三：全流挂 cleanup hook / abandon 保留 owned 守卫 | 主 agent 流 `owned=False`，失败不经过 `failed()`，carrier 挂不上 | 两处守卫级改动（+4/−6），复用 `outband-carrier-attach`，无新业务逻辑 |
+| `wire_client.py` §十三：流出口挂失败流 hook | 主 agent 流 `owned=False`，失败不经过 `failed()`，carrier 挂不上；无 trace 的裸客户端更无从挂起 | 接线 1 处（+9/−1），网关语义全在定制包 `install_stream_failure_hook`（全吞错）；`observer.py` 回退至上游原状 |
 | `acp/errors.py` 发 `errorCode` | ACP 字段由上游 `failure_fields` 组装 | 既有标记块内追加字段与 `hint` 渲染（+22/−7） |
 | 上游测试 4 个 | 行为锚定必须跑真实上游函数 | 断言调整/夹具 marker，无逻辑（合计 +约 90） |
 
@@ -220,12 +218,16 @@ HTTP 状态即真实值，`kind` 保持现行判定；`retryable` 由定制层�
    `ProviderErrorPayload.read(body, …message=node.message)`（响应体 `error.message` 优先、SDK 属性兜底），
    对 `ProviderResponseError` 取 `provider_message`。因此展示层不需要新解析、也不需要新 duck 属性；
    取到空串/`None` 即视为"上游没给"，回落模板。
-8. **cleanup hook 在 re-raise 之前同步执行**（§十三新增依赖）：`ResponseStream._pull` 把建流异常记入
-   `_stream_error` 后同步执行 cleanup hooks，再由 `_pull` 原样 re-raise；失效表现：carrier 挂不到冒出的异常上。
-9. **成功耗尽与 abandon 时 hook 为空操作**（§十三新增依赖）：成功 finalize 时 `_stream_error=None`，abandon
-   分支对 non-owned 走守卫；`_close_dropped_stream` 在这两条路径不挂 carrier、不碰 trace，与 loop 收尾互不干扰。
-10. **取消路径不产生 carrier**（§十三新增依赖）：取消不进入 `_stream_error` 失败分支，因此不会触发挂载；
-    与 §六假设 1（非流式失败必调 `failed`）合起来覆盖失败/成功/取消三态。
+8. **cleanup hook 在 re-raise 之前同步执行**（§十三新增依赖，2026-12-16 随方案切换修订）：`ResponseStream.__anext__`
+   的失败路径把 pull 异常记入 `_stream_error`，同步执行 cleanup hooks，再清空并原样 re-raise——hook 必须在
+   cleanup 期间读 `_stream_error`；上游 `response_validation.py::_observe_failure` 依赖同一时序，视为上游
+   已承担的契约。失效表现：carrier 挂不到冒出的异常上。
+9. **hook 抛错会顶替原异常**（§十三新增依赖）：`_run_cleanup_hooks` 收集 hook 异常并以 teardown error 重抛，
+   故安装函数与 hook 全链路吞错（`attach_outband_failure` 自身亦全吞错）；失效表现：无害降级为不挂码。
+10. **成功耗尽、取消与非流式结果 hook 均为空操作**（§十三新增依赖）：成功 finalize 时 `_stream_error` 为空；
+    取消走 `aclose`，不执行 cleanup hooks；非流式结果非 `ResponseStream`，isinstance 守卫直接跳过；带内
+    已挂 carrier 由 `attach_outband_failure` 的「已有不覆盖」保证。与 §六假设 1（非流式失败必调 `failed`）
+    合起来覆盖失败/成功/取消三态。
 
 ## 七、风险与最坏情况
 
@@ -408,10 +410,13 @@ LLM 客户端在 `_service_error` 中把 SDK 失败包装为 `ChatClientExceptio
 不改上游文件；不改识别门槛与码表；不改 carrier / 事实 / ACP / TUI / 日志口径；不改动 `05121b96` 的带外行为；
 不做桌面接口文档。
 
-## 十三、增补：流式建流失败的带外追码（2026-12-16，责任人已签认：确认意见⑫）
+## 十三、增补：流式建流失败的带外追码（2026-12-16 方案切换为 wire_client 单点挂载，责任人已签认：确认意见⑬）
 
 > 本节由 AI 起草；顶部四栏（责任人 / 状态 / 确认日期 / 确认意见）由责任人本人填写，AI 不代填（R10）。
-> 责任人已在确认意见⑫签认本节方案、R2 新增行与两个定制点，并追认 B-2 副作用裁决与代码先于签认落地的 ADR-0012 偏差。
+> 本节方案最初为 observer.py 两处守卫级改动（确认意见⑫签认）；合并前责任人裁决切换为方案 X（wire_client
+> 单点挂载，目标不变），observer.py 改动整体回退、R2 行与定制点登记一并替换——由确认意见⑬签认取代 ⑫ 对
+> 本节方案的裁决。⑫ 已接受的 B-2 副作用裁决语义不变，由 ⑬ 沿用确认；代码先于 ⑬ 签认落地系按责任人
+> 2026-12-16 的明确指令先行实施（ADR-0012 偏差，经 ⑬ 追认闭环）。
 
 ### 13.1 问题与现场证据
 
@@ -437,69 +442,97 @@ TUI 展示了网关文案，但**没有追加 `(S00RA003)`**。CD run `495489003
 §12.6 已把"包装复制 HTTP 状态导致下钻停止"列为已知边界；本次是同族的**路径缺口**：§六假设 1（"`failed` 对非流式
 必被调用"）只覆盖非流式，流式未纳入。
 
-### 13.3 方案（复用既有挂载点，零新增业务逻辑）
+### 13.3 方案（方案 X：wire_client 流出口单点挂载，网关语义零上游）
 
-在 `src/chrys/service/llm/observer.py` 改两处（合计 +4/−6，含 marker 注释）：
+上游只改 `src/chrys/service/llm/wire_client.py` 一处（+9/−1，单 marker）：`_inner_get_response` 末尾把
+`call.observe(...)` 的返回值赋给 `observed`，随后以函数内 lazy import + 全吞错调定制包新函数
+`gateway_status/attach.py::install_stream_failure_hook(observed)`——与同文件 auth 的既有接线同形。
+`_inner_get_response` 是 `WireClient` 的 `@final` 钩子，三协议客户端（chat_completions / openai_responses /
+anthropic_messages）全部经此唯一公共出口；`WireCall.observe` 对流原样返回同一对象，故 hook 挂在消费方
+拿到的流上。
 
-1. `attach_stream`：**对所有流**挂 cleanup hook（去掉 `if self._owned:` 守卫）。失败时 `_close_dropped_stream`
-   调 `self.failed(error)`，而 `failed()` 在 ownership guard 之前已挂载 carrier，guard 之后对 non-owned 直接
-   return——因此 carrier 挂上了，而 trace 的关闭仍归 loop。
-2. `_close_dropped_stream`：abandon 收尾分支加 `self._owned and` 守卫，保持原语义（non-owned 的 abandon 仍由 loop
-   处理），不因新增 hook 而改变 trace 所有权。
+`install_stream_failure_hook`（定制包，+39/−5 含 docstring 扩展）：对 `ResponseStream` 实例挂一个 cleanup
+hook——hook 在 kernel 失败 pull 的 `_stream_error` 置位期间同步执行（§六假设 8），读到非空即调既有幂等的
+`attach_outband_failure`（§六假设 10 保证成功/取消/非流式均为空操作、带内已挂不覆盖）。安装函数与 hook
+全链路吞错（§六假设 9：hook 抛错会被 kernel 以 teardown error 顶替原异常），安装失败降级记一行 detail
+debug（§9 可查可追溯）。hook 经 `_stream_error_of` 读失败（上游既有访问器，service 层已有两处先例），
+不 `getattr` 第一方类型。
 
-两项均为上游"搬运/守卫"级改动，网关语义（码表、门槛、判定、文案）全在定制包，符合 R1；复用
-`outband-carrier-attach` 的挂载实现，未新增解析逻辑。
+由此：**carrier 挂载不再依赖 trace 存在**（`WireClient` 可无 observer 构造，裸客户端同样挂上），也完全不
+触碰 trace 所有权——`observer.py` 保持上游原状（owned-only cleanup hook、abandon 收尾无守卫），owned 流
+失败仍经 `failed()` 挂 carrier 并以 ERROR 关闭 exchange，与我们的 hook 共存且幂等不冲突。
 
 ### 13.4 备选与否决
 
 | 备选 | 结论 | 理由 |
 |---|---|---|
 | A. 在 `foundation/errors/facts.py::failure_facts` 无 carrier 时现场调用 `attach_outband_failure` | 否决 | foundation→service 违反 R9；§12.3 备选 A 已否决同类方案 |
-| B. 改两个 LLM 客户端（`chat_completions` / `openai_responses`）的 `_open_stream` except 处挂载 | 否决 | 触碰 2 个上游文件、分散挂点；违反 R1「少而集中」，且 Responses 客户端同样经过 `attach_stream`，一处即可覆盖 |
-| C. 在 `ResponseStream._pull` 异常处挂 carrier | 否决 | 上游 kernel 核心类型，接触面与回归风险远高于 observer 单点 |
+| B. 改两个 LLM 客户端（`chat_completions` / `openai_responses` / `anthropic_messages`）的 `_open_stream` except 处挂载 | 否决 | 触碰 2–3 个上游文件、分散挂点；违反 R1「少而集中」，且三协议同经 `_inner_get_response`，一处即可覆盖 |
+| C. 在 `ResponseStream._pull` 异常处挂 carrier | 否决 | 上游 kernel 核心类型，接触面与回归风险远高于 wire_client 单点 |
 | D. 让主 agent 流改走 owned | 否决 | 改变 trace 所有权与 loop 收尾语义，牵连遥测关闭时序 |
+| E. observer.py 全流挂 cleanup hook + abandon 加 owned 守卫（原 PR 186 / 确认意见⑫方案） | 否决（合并前切换） | 挂载藏在 `ExchangeRecorder`——以 trace 存在为前提的轨迹观测对象——里：无 trace 的裸客户端静默失败（实测）；且为压制副作用须改上游所有权守卫两处（`attach_stream` 与 `_close_dropped_stream`），升级接触面更大、语义更隐晦。其已验证的场景覆盖（三协议、中途断流、取消、成功、带内不覆盖）由方案 X 等价继承 |
 
-→ 采用 13.3：observer.py 单点、复用既有 `failed()` 挂载点。
+→ 采用 13.3：wire_client 单点接线 + 定制包 hook；`observer.py` 回退至上游原状。
 
 ### 13.5 R2 接触面与登记
 
-仅 `src/chrys/service/llm/observer.py`（该文件已在既有 R2 清单内），+4/−6；新增两个 marker：
-`stream-outband-carrier-attach`、`stream-abandon-stays-owned`（已在 R2 清单与定制点登记表登记）。
+仅 `src/chrys/service/llm/wire_client.py`（+9/−1，单 marker `stream-outband-carrier-attach`，落点
+`WireClient._inner_get_response`）；定制包 `attach.py` / `__init__.py` 为纯定制新增（R4，非 R2）。
+原 ⑫ 的 R2 行（observer.py +4/−6）与两个登记点随回退撤销——未合并前切换，id 无历史占用，
+`stream-abandon-stays-owned` 不复存在。
 
 ### 13.6 测试锚定（`aixcoding/tests/llm/test_gateway_status_v2.py`，禁 mock 锚点）
 
-1. `test_stream_open_http_401_attaches_carrier_via_cleanup_hook`：真实 `APIStatusError`（响应头 `S00RA003`）→
-   `ChatClientException` 包装 → 真实 `ResponseStream`（生成器抛错）→ `ExchangeRecorder(owned=False).attach_stream`
-   → 消费流，断言冒出的异常带 carrier、`failure_facts().unified_code == "S00RA003"`、TUI 追码文本含 `(S00RA003)`。
-2. `test_stream_open_http_401_non_owned_trace_is_not_closed`：同上，断言 non-owned trace 的
-   `finished` / `abandon` 均未被调用（所有权语义不回归）。
-3. `test_stream_failure_owned_trace_is_still_closed`：owned 流失败仍以 `ExchangeOutcome.ERROR` 关闭 exchange
-   （改动前行为不变）。
-4. `test_dropped_stream_cleanup_respects_trace_ownership`：直接驱动真实 `_close_dropped_stream`，覆盖
-   owned/non-owned × 成功/abandon 四种组合，断言仅 owned+abandon 触发 `abandon()`。
+锚点 = 真实 `WireClient._inner_get_response`（接线处）+ 真实 `ResponseStream` cleanup 时序；协作者替身仅用于
+轨迹 sink（本地 `_RecordingSink`，仿上游 `make_context` 形态，不 import 上游 tests 设施）。
+
+1. `test_stream_open_http_401_carries_the_gateway_code_without_a_trace`：**无 observer 的裸客户端**（⑫ 方案
+   静默失败的场景）经真实 `_inner_get_response` → 真实 `ResponseStream`（生成器抛 401 包装异常）→ 消费流，
+   断言冒出的异常带 carrier、`failure_facts().unified_code == "S00RA003"`、TUI 追码文本含 `(S00RA003)`。
+2. `test_stream_failure_with_a_loop_owned_trace_attaches_without_closing_it`：经真实 `WireCallObserver` +
+   loop 下传的 `ExchangeTrace`（non-owned），断言 carrier 挂上、sink 只有 STARTED 一个 marker（trace 的
+   收尾仍归 loop，所有权语义不回归）。
+3. `test_stream_failure_owned_side_call_still_closes_its_exchange`：side-call 作用域（owned），断言
+   STARTED + FINISHED(ERROR) 两 marker 且 carrier 在场——observer.py 回退后 owned 行为保持上游原状，与
+   我们的 hook 共存。
+4. `test_stream_failure_keeps_an_in_band_carrier`：异常已带带内 carrier 时经流路径挂载，carrier 对象原样保留
+   （第一个裁决获胜）。
+5. `test_the_stream_hook_ignores_non_stream_objects`：`install_stream_failure_hook` 对非流对象为空操作。
+6. `test_a_failing_non_stream_response_stays_unhooked`：裸客户端非流式失败不挂 carrier（isinstance 守卫，
+   §13.8 非目标的现状锚定）。
+7. `test_stream_failure_retryable_follows_carrier`（参数化两例）：带 `__cause__` 的真实流失败挂 carrier 后
+   `classify_error().retryable` / `transient`、`failure_facts` 与 ACP `failure_fields` 的 `errorCode` /
+   `retryable` 逐字段跟随 carrier（R 域覆盖可重试状态、非 R 覆盖终态）。
+8. `test_a_succeeding_stream_flows_through_the_hook_unchanged`：成功流经 hook 完成 finalize，终响应逐字不变
+   （不挂 carrier 为结构性保证——成功路径 `_stream_error` 为空，§六假设 10；独立评审 minor-2 采纳）。
 
 ### 13.7 验证证据
 
-见 `verification.md` 2026-12-16 节：新增 4 例通过，网关文件 143 passed，定制 llm 全量 300 passed，
-上游 `tests/service/llm/test_observer.py` 13 passed（仅覆盖 `intermediate_text_signal`，不作为 stream 所有权证据，
-该语义由上列测试 3/4 与静态审查确立），ruff check / format 全绿。
+见 `verification.md` 2026-12-16 方案切换节：网关文件 148 passed，定制 llm 全量 305 passed，上游
+`tests/service/llm/test_wire_client.py` + `test_observer.py` 48 passed（`test_wire_client.py` 为接线文件的
+上游镜像回归；评审 AI 另复跑 `tests/service/llm` 全目录 2390 passed 与分层/惰性导入守卫 238 passed），
+ty 三平台全过，ruff check / format 全绿，登记对账与文档闭环见 verification 同节。
 
 ### 13.8 风险与回滚
 
-- 风险：cleanup hook 现在对所有流执行；成功 finalize 时 `_stream_error=None` 且（owned 分支外）不 abandon，
- `_close_dropped_stream` 走空路径，无副作用（由测试 4 的四种组合锚定）。失败时 non-owned 仅挂 carrier、
- 不碰 trace，与 loop 收尾互不干扰（测试 1/2 及 owned 行为测试 3 覆盖）。
-- 回滚：revert 本文件两处改动 + 删除五条测试 + 移除本节；无配置/迁移。
-- 非目标：不改 HTTP 状态归一、不覆盖无 trace 的裸客户端路径（重试语义与 ACP 字段的副作用见 13.9，已在确认意见⑫接受）。
+- 风险：hook 对每个流注册一次（每次流式调用多一次模块 import 查找与一次 isinstance，成功路径 hook 读空
+  即返回）；失败路径挂 carrier 与既有 `failed()` 路径幂等共存（测试 3 锚定）。上游接触面从 ⑫ 方案的两处
+  所有权守卫收缩为一处出口接线，升级冲突面更小。
+- 回滚：revert `wire_client.py` 一处 + 删除定制包两函数与导出 + 删除七条测试 + 移除本节；`observer.py`
+  无需处理（已与上游一致）；无配置/迁移。
+- 非目标：不改 HTTP 状态归一；**非流式**的无 trace 裸客户端调用仍不挂（确认意见⑨ 的非目标保持，现状由
+  测试 6 锚定）；流式路径已覆盖无 trace 场景（测试 1）。重试语义与 ACP 字段的副作用见 13.9（⑫ 已接受、
+  ⑬ 沿用）。
 
-### 13.9 副作用与接受记录（确认意见⑫）
+### 13.9 副作用与接受记录（确认意见⑫ 裁决，⑬ 沿用确认）
 
 带外 carrier 不只用于展示：`classify_error`（`foundation/errors/classify.py`）读取其 `retryable` 覆盖
 `transient`，`failure_facts` / ACP `failure_fields` 读取 `unified_code` 发 `errorCode`，`attach.py` 的挂载
 同时写顶层异常与内层节点，每次挂载各记一行 detail 日志。本 PR 前，主 agent 的 HTTP 层流式失败
-（`owned=False`）从不调用 `failed()`，上述消费方在流式主路径上全部不生效；本 PR 后全部生效。
+（`owned=False`）从不调用 `failed()`，上述消费方在流式主路径上全部不生效；本 PR 后全部生效——该语义
+与 ⑫ 方案完全一致（挂载点换了、挂上的 carrier 一样），故 ⑫ 的接受裁决由 ⑬ 沿用。
 
-实测（真实 `ResponseStream` + `ExchangeRecorder(owned=False)`，异常形状同 client `raise … from ex`）：
+实测（真实 `ResponseStream` 经 `WireClient._inner_get_response`，异常形状同 client `raise … from ex`）：
 
 | 流式失败 | 改前 `retryable` | 改后 `retryable` |
 |---|---|---|
@@ -512,5 +545,6 @@ TUI 展示了网关文案，但**没有追加 `(S00RA003)`**。CD run `495489003
 同一异常上 ACP `failure_fields` 的 `errorCode` 由 `None` 变为该码，`retryable` 随之变化。这与责任人
 2026-12-10 确认的「R 域不重试、其余重试」统一规则（确认意见⑦/⑨）方向一致；责任人在确认意见⑫已明确
 **接受**该副作用为预期效果，并知悉 design §七点名的「排队重复、取消、正在执行、未找到」等非 R 码今后在
-流式主路径上会按该规则重试。行为锚定见测试 T38（`test_stream_failure_retryable_follows_carrier`）。
+流式主路径上会按该规则重试；方案切换不改变该语义，⑬ 沿用确认。行为锚定见测试 T38
+（`test_stream_failure_retryable_follows_carrier`）。
 
