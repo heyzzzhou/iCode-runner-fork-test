@@ -57,3 +57,45 @@ async def test_raw_log_sees_mutated_request_and_original_response(
     assert ["x-policy", "request-modified"] in records[0]["request"]["headers"]
     assert records[0]["request"]["body"]["text"] == "request-modified"
     assert records[1]["response"]["body"]["text"] == "response-original"
+
+
+async def test_raw_log_records_credential_rewritten_token(monkeypatch: pytest.MonkeyPatch, tmp_path) -> None:
+    """H4: the credential hook runs before raw_http_log, so the log holds the final token."""
+    from chrys.service.aixcoding.llm_call_interception import credential_policy
+
+    monkeypatch.setattr(credential_policy, "_internal_hosts", lambda: frozenset({"gateway.internal"}))
+    original = clients._build_profile_http_client
+    monkeypatch.setattr(clients, "_build_profile_http_client", original)
+    install_http_interception()
+
+    class NoopPolicy:
+        async def before_request(self, context, headers, body):
+            return None
+
+    set_http_policy(NoopPolicy())
+    log_path = tmp_path / "raw.jsonl"
+    seen: list[httpx.Headers] = []
+
+    async def handle(request: httpx.Request) -> httpx.Response:
+        seen.append(request.headers)
+        return httpx.Response(200, json={})
+
+    http = clients._build_profile_http_client(
+        profile(),
+        httpx.Timeout(5),
+        raw_http_log_path=log_path,
+        transport=httpx.MockTransport(handle),
+    )
+    try:
+        await http.post(
+            "http://gateway.internal:8080/v1/chat/completions",
+            headers={"authorization": "Bearer custom-key", "token": "login-token"},
+            json={"model": "model-test"},
+        )
+    finally:
+        await http.aclose()
+
+    assert seen[0]["token"] == "custom-key"
+    records = [json.loads(line) for line in log_path.read_text(encoding="utf-8").splitlines()]
+    assert ["token", "custom-key"] in records[0]["request"]["headers"]
+    assert ["token", "login-token"] not in records[0]["request"]["headers"]
