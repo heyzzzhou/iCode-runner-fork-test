@@ -5,6 +5,12 @@
 
 ## 状态
 
+**2026-12-16 责任人调整**：token 头取值规则改为「有自定义 `api_key` 优先取 `api_key` 对应值，
+否则取登录 token」；去掉未登录发送限制（原来没有的限制不加）。代码/测试/文档已同步，
+`interceptor.py` 不再新增函数（回退 `raise_credential_block`）。独立评审唯一保留的 blocker
+（mock 明文日志）已回退处置（mock 相对 HEAD 零 diff）；design 重签项经复审撤回（按 R10 分档
+R2 清单未变无需重签，头部确认日期由责任人更新为 2026-12-16）。详见 `verification.md` 2026-12-16 节。
+
 **2026-12-14 实施完成（路线 A，零上游改动）**：design 已签认；源码、测试、文档六件均已落盘，
 分支 `fix/llm-credential-precedence`。目标测试 33 passed、完整定制套件 1770 passed
 （6 项环境失败与改动无关）、Ruff/Format/Ty 三平台/R2 diff/定制点对账全绿。
@@ -39,15 +45,15 @@
 
 - [x] 责任人签认 `design.md`（编辑头部：状态→已确认、填确认日期）。
 - [x] 确认 design D5 内网判定口径（tier / catalog / update / 回环四源）与 D2 归因口径变化。
-- [x] 签认后实施（**三处定制文件，零上游**）：
+- [x] 签认后实施（**两处定制文件，零上游**）：
       - 新增 `llm_call_interception/credential_policy.py`：`is_internal_gateway()` +
         `apply_credential_policy()`；
-      - `hooks.py::request_hook` 加一行调用（放在 `stamp_client_headers` 之前、`_handle_request` 之外）；
-      - `interceptor.py` 新增 `raise_credential_block(provider)`（复用 `_sdk_block_type`）。
+      - `hooks.py::request_hook` 加一行调用（放在 `stamp_client_headers` 之前）。
+      - 注：2026-12-16 调整后 `interceptor.py` 不新增函数，原 `raise_credential_block` 已移除。
 - [x] 定制点核对：定制包内 marker 不进 `gen_customizations` 登记（工具只扫上游文件）；design §5 已据此改为「无需登记」。
 - [x] 测试：`aixcoding/tests/llm_call_interception/test_credential_policy.py` 覆盖判定矩阵、降级、日志不记值、hook 集成、行为锚定（33 passed）。
 - [x] 验证：`check_r2_diff.py`（零 diff）、`gen_customizations.py --strict`、ruff/format、ty 三平台通过；`verify.py --smart` 因沙箱环境缺陷未作为证据，已用等价拆解命令覆盖两个子序列。
-- [ ] 双 AI 自审（独立评审子代理，无 blocker）→ `self-review.md` 已产出 → **待责任人签认头部** → PR。
+- [x] 双 AI 自审（原评审无 blocker + 2026-12-16 调整独立评审：mock 明文 blocker 已回退处置、design 重签项经复审撤回）→ `self-review.md` 已签认。PR 待提。
 
 ## 挂起/已否决
 
@@ -62,7 +68,7 @@
 
 ```sh
 uv run python aixcoding/tools/verify.py --smart --paths <改动文件>
-uv run python aixcoding/tools/check_r2_diff.py --base "$(git merge-base origin/main_aixcoding_cli HEAD)"
+uv run python aixcoding/tools/check_r2_diff.py --base "$(git merge-base origin/main_iCode HEAD)"
 uv run python aixcoding/tools/check_docs.py --closure
 uv run python aixcoding/tools/gen_customizations.py --strict
 ```

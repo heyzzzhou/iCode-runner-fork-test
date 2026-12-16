@@ -89,3 +89,47 @@ uv run python aixcoding/tools/check_docs.py --closure
 `check_docs --closure` **OK**（此前唯一错误「draft decision/review document is forbidden by closure」随签认消除）。
 
 - **需求验收单勾选**：`requirements.md` 8 项已逐条核对并勾选；两条带注偏差（`login` 来源无正向日志、`verify.py` 环境缺陷改用等价命令）已在文中注明并见 `self-review.md` / 上文。
+
+## 2026-12-16 责任人调整：token 头取值规则与去掉未登录限制
+
+调整内容：模型请求头 `token` 取值规则改为「有自定义 `api_key` 优先取 `api_key` 对应值，
+否则取登录 token」；去掉未登录发送限制（原来没有该限制）。实现改动：
+- `credential_policy.py`：`apply_credential_policy` 只做内网判定 + 取 Bearer 裸 key + 写入
+  `token` 头，不再判断登录态、不再抛阻断错误；fail-open 不变。
+- `interceptor.py`：移除仅用于未登录拒绝的 `raise_credential_block` 与文案常量。
+- `hooks.py`：调用保持不变（`request_hook` 内、`stamp_client_headers` 之前）。
+- `test_credential_policy.py`：未登录用例改为断言 `token == api_key` 且请求送达 transport
+  （替换原拒绝用例），移除 OpenAIError 依赖。
+
+```sh
+uv run pytest aixcoding/tests/llm_call_interception/test_credential_policy.py -q -n 0 -p no:cacheprovider --basetemp=/tmp/chrys_cred_adj_...
+uv run ruff check --no-fix src/chrys/service/aixcoding/llm_call_interception/credential_policy.py src/chrys/service/aixcoding/llm_call_interception/hooks.py src/chrys/service/aixcoding/llm_call_interception/interceptor.py aixcoding/tests/llm_call_interception/test_credential_policy.py
+uv run ruff format --check src/chrys/service/aixcoding/llm_call_interception/credential_policy.py src/chrys/service/aixcoding/llm_call_interception/hooks.py src/chrys/service/aixcoding/llm_call_interception/interceptor.py aixcoding/tests/llm_call_interception/test_credential_policy.py
+uv run python aixcoding/tools/check_docs.py
+uv run python aixcoding/tools/check_docs.py --closure
+uv run python aixcoding/tools/check_r2_diff.py --base "$(git merge-base origin/main_aixcoding_cli HEAD)"
+uv run python aixcoding/tools/gen_customizations.py --strict
+```
+
+结果：目标测试 **34 passed**；Ruff **All checks passed**；Format **4 files already formatted**；
+`check_docs` / `check_docs --closure` **OK**；`check_r2_diff: OK`（零上游 diff）；
+`gen_customizations --strict` **OK**。
+
+## 2026-12-16 独立评审处置后的复验
+
+按独立评审处置：回退 mock 明文日志改动（恢复打码）、补反转依据、`self-review.md` 追加评审处理记录。
+mock 回退后 `aixcoding/mock/` 相对 HEAD 无 diff；目标测试与 mock 契约测试复跑：
+
+```sh
+uv run pytest aixcoding/tests/llm_call_interception/test_credential_policy.py aixcoding/tests/mock/test_model_catalog_server.py -q -n 0 -p no:cacheprovider
+uv run ruff check --no-fix aixcoding/ src/chrys/service/aixcoding
+uv run ruff format --check aixcoding/ src/chrys/service/aixcoding
+uv run python aixcoding/tools/check_docs.py --closure
+uv run python aixcoding/tools/check_r2_diff.py --base "$(git merge-base origin/main_iCode HEAD)"
+```
+
+结果：目标测试 + mock 契约测试 **59 passed, 2 skipped**；Ruff **All checks passed**；
+Format **650 files already formatted**；`check_docs --closure` **OK**；`check_r2_diff: OK`
+（零上游 diff）；`aixcoding/mock/` 相对 HEAD 零 diff。design 头部确认日期由责任人更新为
+2026-12-16；按 `DEVELOPMENT.md:106` R10 分档（仅 R2 清单变更须重签，本批 R2 清单未变、零上游）
+正文修改无需重签，评审 design 重签 blocker 已撤回。

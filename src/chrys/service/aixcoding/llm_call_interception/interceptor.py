@@ -17,8 +17,6 @@ if TYPE_CHECKING:
     from .context import Block, HttpCallContext, HttpChange
 
 _PUBLIC_BLOCK_MESSAGE = "AIxCoding blocked the model HTTP call."
-# AIxCoding credential-block: unauthenticated BYOK refusal for the internal gateway
-_UNAUTHENTICATED_BYOK_MESSAGE = "未登录状态下不能使用自定义 API Key 请求内网模型，请先登录。"
 _public_log = logging.getLogger("aixcoding.llm_call_interception")
 _detail_log = logging.getLogger("aixcoding.detail.llm_call_interception")
 _policy: HttpPolicy | None = None
@@ -173,14 +171,6 @@ def raise_http_block(context: HttpCallContext, block: Block, *, stream: bool = F
     if stream:
         raise HttpStreamBlockError(_PUBLIC_BLOCK_MESSAGE) from None
     raise _sdk_block_type(context.provider)(_PUBLIC_BLOCK_MESSAGE) from None
-
-
-def raise_credential_block(provider: str) -> NoReturn:
-    """Refuse an unauthenticated custom key with a non-retryable SDK-family error."""
-
-    with suppress(Exception):
-        _detail_log.warning("Credential block; provider=%s reason=unauthenticated_byok", provider)
-    raise _sdk_block_type(provider)(_UNAUTHENTICATED_BYOK_MESSAGE) from None
 
 
 def _sdk_block_type(provider: str) -> type[Exception]:

@@ -5,13 +5,13 @@
 The gateway authenticates with ``Bearer`` but prefers the ``token`` header when both are
 present. A custom profile's ``api_key`` only reaches ``Authorization: Bearer``, so while
 logged in the login token wins and the custom key never takes effect. This module runs at
-the HTTP interception layer (after upstream ``stamp()``) to give the profile key precedence:
+the HTTP interception layer (after upstream ``stamp()``) so the ``token`` header carries
+the custom key when present, otherwise the login token already stamped upstream:
 
-- internal gateway + ``authorization`` + ``token`` -> replace ``token`` with the bare key;
-- internal gateway + ``authorization`` + no ``token`` -> refuse (unauthenticated BYOK);
-- everything else -> leave untouched (server profile / public BYOK).
+- internal gateway + ``authorization`` -> replace ``token`` with the bare key;
+- everything else -> leave untouched (server profile login token / public BYOK).
 
-Every judgement fails open (detail log only); only the unauthenticated-BYOK case blocks.
+Every judgement fails open (detail log only); this module never blocks a request.
 """
 
 # AIxCoding credential-policy: custom api_key wins the internal gateway's token header (this module)
@@ -100,14 +100,12 @@ def _bearer_key(request: httpx.Request) -> str:
 
 
 def apply_credential_policy(request: httpx.Request, *, provider: str) -> None:
-    """Enforce internal-gateway credential precedence; refuse unauthenticated BYOK.
+    """Give an internal gateway request's custom ``api_key`` precedence in the ``token`` header.
 
-    The refusal is deliberately raised outside every containment block: an exception
-    raised inside ``suppress`` or the hooks' handler try/except would be swallowed and
-    the unauthenticated request would pass through (design §3.2).
+    A present ``authorization`` means the profile configured an ``api_key``; otherwise the
+    login token already stamped by the upstream wire client stays. Any failure degrades to
+    pass-through with a detail log.
     """
-    from .interceptor import raise_credential_block
-
     # Judgement phase: any failure degrades to pass-through, detail log only.
     try:
         if not is_internal_gateway(request.url):
@@ -115,19 +113,13 @@ def apply_credential_policy(request: httpx.Request, *, provider: str) -> None:
         api_key = _bearer_key(request)
         if not api_key:
             return
-        has_login_token = bool(request.headers.get("token"))
     except Exception:
         _log_degrade(provider)
         return
 
-    # Action phase: replacement fails open; refusal is the one intentional block
-    # and must stay outside all containment.
-    if has_login_token:
-        with suppress(Exception):
-            request.headers["token"] = api_key
-            _log_source("api-key")
-        return
-    raise_credential_block(provider)
+    with suppress(Exception):
+        request.headers["token"] = api_key
+        _log_source("api-key")
 
 
 def _log_source(source: str) -> None:

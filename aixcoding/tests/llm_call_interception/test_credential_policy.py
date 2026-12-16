@@ -8,7 +8,6 @@ import logging
 
 import httpx
 import pytest
-from openai import OpenAIError
 
 from chrys.service.aixcoding.llm_call_interception import credential_policy
 from chrys.service.aixcoding.llm_call_interception.credential_policy import (
@@ -150,21 +149,12 @@ def test_internal_logged_in_key_replaces_token_and_keeps_authorization() -> None
     assert request.headers["authorization"] == "Bearer custom-key"
 
 
-def test_internal_no_login_key_is_refused_with_sdk_error() -> None:
+def test_internal_no_login_key_sets_token_and_does_not_block() -> None:
+    """Custom api_key applies without a login token and is never refused."""
     request = httpx.Request("POST", _INTERNAL, headers={"authorization": "Bearer custom-key"})
-    from openai import OpenAIError
-
-    with pytest.raises(OpenAIError):
-        apply_credential_policy(request, provider="openai")
-    assert "token" not in request.headers
-
-
-def test_internal_no_login_key_refuses_anthropic_family() -> None:
-    request = httpx.Request("POST", _INTERNAL, headers={"authorization": "Bearer custom-key"})
-    from anthropic import AnthropicError
-
-    with pytest.raises(AnthropicError):
-        apply_credential_policy(request, provider="anthropic")
+    apply_credential_policy(request, provider="openai")
+    assert request.headers["token"] == "custom-key"
+    assert request.headers["authorization"] == "Bearer custom-key"
 
 
 def test_internal_server_profile_login_token_left_untouched() -> None:
@@ -304,22 +294,22 @@ async def test_hook_replaces_token_before_transport() -> None:
     assert seen[0]["authorization"] == "Bearer custom-key"
 
 
-async def test_hook_refusal_never_reaches_transport() -> None:
-    calls: list[httpx.Request] = []
+async def test_hook_unauthenticated_custom_key_reaches_transport_with_token() -> None:
+    seen: list[httpx.Headers] = []
 
     async def handle(request: httpx.Request) -> httpx.Response:
-        calls.append(request)
+        seen.append(request.headers)
         return httpx.Response(200, json={})
 
     hooks = build_http_hooks(provider="openai", model="model-test")
     async with httpx.AsyncClient(transport=httpx.MockTransport(handle), event_hooks=hooks) as client:
-        with pytest.raises(OpenAIError):
-            await client.post(
-                _INTERNAL,
-                headers={"authorization": "Bearer custom-key"},
-                json={"model": "model-test"},
-            )
-    assert calls == []
+        await client.post(
+            _INTERNAL,
+            headers={"authorization": "Bearer custom-key"},
+            json={"model": "model-test"},
+        )
+    assert seen[0]["token"] == "custom-key"
+    assert seen[0]["authorization"] == "Bearer custom-key"
 
 
 async def test_hook_public_byok_passes_through() -> None:
@@ -340,26 +330,23 @@ async def test_hook_public_byok_passes_through() -> None:
     assert "token" not in seen[0]
 
 
-async def test_hook_policy_handler_cannot_contain_the_refusal() -> None:
-    """A policy's before_request must not be able to swallow the credential block."""
-
+async def test_hook_with_policy_still_installs_custom_key_into_token() -> None:
     class NoopPolicy:
         async def before_request(self, context, headers, body):
             return None
 
     set_http_policy(NoopPolicy())
-    calls: list[httpx.Request] = []
+    seen: list[httpx.Headers] = []
 
     async def handle(request: httpx.Request) -> httpx.Response:
-        calls.append(request)
+        seen.append(request.headers)
         return httpx.Response(200, json={})
 
     hooks = build_http_hooks(provider="openai", model="model-test")
     async with httpx.AsyncClient(transport=httpx.MockTransport(handle), event_hooks=hooks) as client:
-        with pytest.raises(OpenAIError):
-            await client.post(
-                _INTERNAL,
-                headers={"authorization": "Bearer custom-key"},
-                json={"model": "model-test"},
-            )
-    assert calls == []
+        await client.post(
+            _INTERNAL,
+            headers={"authorization": "Bearer custom-key"},
+            json={"model": "model-test"},
+        )
+    assert seen[0]["token"] == "custom-key"

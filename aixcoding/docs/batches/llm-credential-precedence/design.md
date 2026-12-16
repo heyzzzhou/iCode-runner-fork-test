@@ -7,7 +7,7 @@
 
 - 责任人：施利利
 - 状态：已确认
-- 确认日期：2026-12-14
+- 确认日期：2026-12-16
 - 确认意见：
 
 > 2026-12-14 初版（AI 起草，待责任人签认）；同日按责任人裁决改为**路线 A（HTTP 拦截层，
@@ -58,12 +58,15 @@
 
 ## 1. 目标与非目标
 
-**目标**：
+**目标**（2026-12-16 责任人调整）：模型的请求头 `token` 取值规则——**有自定义 `api_key` 优先取
+`api_key` 对应的值，否则取登录 token**：
 
-1. 已登录时，自定义 profile 的 `api_key` 成为发往内网网关的实际凭据
-   （`token` 头值 = `api_key`），压过登录 token。
-2. 未登录时，即使 profile 配了 `api_key` 也不得放行模型请求，返回可行动的登录指引。
-3. 服务端下发 profile（无 `api_key`）、公网 provider（非内网网关）行为零变化。
+1. 内网网关请求带自定义 `api_key`（`authorization` 头在场）时，`token` 头值 = `api_key`
+   裸值，压过登录 token；无论当前是否已登录。
+2. 没有自定义 `api_key`（服务端下发 profile）时，`token` 头维持上游写入的登录 token，
+   行为零变化。
+3. 不设未登录限制：移除原「未登录 + 有 `api_key` 拒绝发送」的 gate（原来没有该限制）。
+4. 公网 provider（非内网网关）行为零变化。
 
 **非目标**：网关协议、catalog 下发契约、登录/委托流程、profile 表单 UI、上游源码均不动。
 
@@ -97,22 +100,24 @@
 网关用 `Bearer` 认证；`token` 头在场时优先。客户端因此**必须让 `api_key` 进 `token` 头**，
 不能只靠 Bearer。D2 的"替换"正是此结论的直接实现。
 
-### D4 未登录 gate：客户端（不选 D4c）
+### D4 未登录不设限制（2026-12-16 责任人调整，反转 2026-12-14 初版「语义缺口」立场）
 
-责任人 2026-12-14：网关是已有逻辑、多前端共用，**不能改**。故 D4c（网关拒绝无 `token`
-的内网流量）出局，gate 必须在客户端。
+反转依据：2026-12-14 初版曾把「未登录 + 有 `api_key` 也能发起请求」列为需纠正的语义缺口并
+设计了客户端 gate；2026-12-16 责任人裁决改为**不设该限制**（该限制原来没有，不新增），只保留
+token 头取值优先级规则。故本决策取代初版 D4 的 gate。
+
+规则只有一条：**内网网关下，有自定义 `api_key` 就把 `token` 设为其裸值，否则沿用登录 token**。
+未登录时照常发送（`Authorization: Bearer <api_key>`，并同样把 `token` 设为该值），
+不抛「请先登录」——该限制原来没有，不加。网关是已有逻辑、多前端共用，不改。
 
 判据（全部在 hook 内可判定，零 profile 回读）：
 
 ```
-内网网关 && 有 authorization && 有 token  → 替换 token = api_key   （D1/D2，已登录自定义）
-内网网关 && 有 authorization && 无 token  → 抛「请先登录」         （D4 gate，未登录自定义）
-其余                                      → 原样不动               （服务端 profile / 公网 BYOK）
+内网网关 && 有 authorization  → 替换 token = api_key（裸值）   （无论是否已登录）
+其余                          → 原样不动                      （服务端 profile 登录 token / 公网 BYOK）
 ```
 
-- 构建期 gate **否决**：引擎在登录完成前构建（`auth/__init__.py:74-76`），会拦死登录流程。
-- 不用 `get_login_session()`：`token` 头存在与否已是登录态的直接投影（前置事实 4），
-  少一次跨包调用、少一处失败面。
+不用 `get_login_session()`：只看请求头即可判定，少一次跨包调用、少一处失败面。
 
 ### D5 内网网关判定
 
@@ -134,7 +139,7 @@
 
 ### 3.1 新增定制模块 `credential_policy.py`（零 R2）
 
-`src/chrys/service/aixcoding/llm_call_interception/credential_policy.py`，约 80 行：
+`src/chrys/service/aixcoding/llm_call_interception/credential_policy.py`，约 130 行：
 
 ```python
 def is_internal_gateway(url: str | httpx.URL) -> bool:
@@ -142,19 +147,18 @@ def is_internal_gateway(url: str | httpx.URL) -> bool:
 
 
 def apply_credential_policy(request: httpx.Request, *, provider: str) -> None:
-    """内网网关的凭据优先级：已登录用 profile 的 ``api_key``，未登录拒绝。"""
+    """内网网关的凭据优先级：有自定义 ``api_key`` 用其裸值，否则沿用登录 token。"""
 ```
 
 `apply_credential_policy` 内部：
 
 1. `if not is_internal_gateway(request.url): return`
-2. `bearer = request.headers.get("authorization", "").removeprefix("Bearer ").strip()`
-   （大小写不敏感地取 scheme；空则 `return`）
-3. `if request.headers.get("token"): request.headers["token"] = bearer` + detail 日志
-4. `else: raise_credential_block(provider)`（未登录）
+2. `api_key = _bearer_key(request)`（从 `Authorization: Bearer` 取裸值，scheme 大小写不敏感；
+   空则 `return`，即无自定义 key 时保留登录 token）
+3. `request.headers["token"] = api_key` + detail 日志
 
 所有判定自身失败必须**降级为放行**（记 detail），与既有钩子"元数据失败绝不打断模型调用"
-的约定一致；**只有第 4 步的拒绝是有意阻断**。
+的约定一致；本模块**不抛阻断错误**。
 
 ### 3.2 钩子接入 `hooks.py`（零 R2）
 
@@ -165,24 +169,17 @@ async def request_hook(request: httpx.Request) -> None:
     await _handle_request(request, provider=provider, model=model)
     from .credential_policy import apply_credential_policy
 
-    apply_credential_policy(request, provider=provider)  # 抛错即阻断（有意为之）
+    apply_credential_policy(request, provider=provider)
     stamp_client_headers(request)
 ```
 
-`apply_credential_policy` 的拒绝走抛异常，不经 `_handle_request` 的 try/except
-（那里会吞掉 handler 异常并放行），因此必须在它之外调用。
+`apply_credential_policy` 自身不抛阻断错误，因此置于 `_handle_request` 之外或之内皆可，
+保留在 `_handle_request` 之后、`stamp_client_headers` 之前即可。
 
-### 3.3 拒绝形态 `interceptor.py`（零 R2）
+### 3.3 无拒绝形态（`interceptor.py` 不改）
 
-新增 `raise_credential_block(provider: str) -> NoReturn`：复用既有 `_sdk_block_type(provider)`
-（`interceptor.py:176-196`）抛 provider SDK 家族错误，**避免被 SDK 当网络错误重试**
-（OpenAI/Anthropic 只重试连接错误与 408/409/429/5xx）。detail 记 `reason=unauthenticated_byok`。
-
-文案「未登录状态下不能使用自定义 API Key 请求内网模型，请先登录。」**用纯字符串常量**
-（责任人 2026-12-14 裁决）：i18n 的 `msg()` extract 扫描整个 `src/chrys`，新增一条定义须同步刷新
-POT/PO/MO + `_catalog_oracle_ids.py` 四处生成产物，超出本批三文件范围；且同文件既有
-`raise_http_block` 的用户可见文案即纯字符串 `_PUBLIC_BLOCK_MESSAGE`，拦截层（定制包）零
-`msg()` 先例。i18n 目录不纳入本批。
+2026-12-16 调整后本批不再给 `interceptor.py` 增加任何拒绝函数；`_sdk_block_type` 等既有
+错误机制保持原样。i18n 目录不纳入本批。
 
 ## 4. 上游改动清单（R2）
 
@@ -194,17 +191,16 @@ POT/PO/MO + `_catalog_oracle_ids.py` 四处生成产物，超出本批三文件�
 
 ## 5. 定制点登记预告
 
-**本批无 `gen_customizations.py` 登记项。** 三处改动均落在定制包
+**本批无 `gen_customizations.py` 登记项。** 改动均落在定制包
 `src/chrys/service/aixcoding/llm_call_interception/` 内，而该工具的
 `scan_markers()` 只扫上游文件（`iter_upstream_files` 过滤 `is_custom()`），
-定制包内部 marker 不参与点级登记。三行 `# AIxCoding` 注释仅作 R3 升级冲突定位，
+定制包内部 marker 不参与点级登记。两行 `# AIxCoding` 注释仅作 R3 升级冲突定位，
 不是登记锚点——`gen_customizations.py --strict` 因此对本公司零登记预期、全绿。
 
 | 文件 | R3 marker 锚（升级定位用，非登记） | 说明 |
 |---|---|---|
-| `src/chrys/service/aixcoding/llm_call_interception/credential_policy.py` | `AIxCoding credential-policy` | 凭据优先级与未登录 gate 本体 |
+| `src/chrys/service/aixcoding/llm_call_interception/credential_policy.py` | `AIxCoding credential-policy` | 凭据优先级本体 |
 | `src/chrys/service/aixcoding/llm_call_interception/hooks.py` | `AIxCoding request-hook-credential` | `request_hook` 内一行调用 |
-| `src/chrys/service/aixcoding/llm_call_interception/interceptor.py` | `AIxCoding credential-block` | `raise_credential_block` |
 
 ## 6. 测试策略
 
@@ -212,15 +208,15 @@ POT/PO/MO + `_catalog_oracle_ids.py` 四处生成产物，超出本批三文件�
    - `is_internal_gateway`：tier/catalog/update 主机、回环、公网 host、非法 URL。
    - `apply_credential_policy`（用 `httpx.Request` 构造）：
      - 内网 + 有 auth + 有 token → `token == api_key`，`authorization` 不变；
-     - 内网 + 有 auth + 无 token → 抛凭据错误；
-     - 内网 + 无 auth + 有 token → 原样；
-     - 公网 + 有 auth + 无 token → 原样（BYOK 不拦）；
+     - 内网 + 有 auth + 无 token（未登录）→ `token == api_key`，不抛错、不阻断；
+     - 内网 + 无 auth + 有 token → 原样（登录 token）；
+     - 公网 + 有 auth + 无 token → 原样（BYOK 不改写）；
      - 无 auth 无 token → 原样。
    - 降级：`is_internal_gateway` 内部抛错时不阻断（放行）。
 2. `hooks.py` 集成：用 `httpx.MockTransport` 走真实 `build_http_hooks`，断言送达
    MockTransport 的请求头（覆盖"钩子顺序在 raw 日志之前"）。
-3. 端到端（可选，需真实网关）：已登录 + 自定义 `api_key` 请求返回 200 且网关侧看到
-   `token == api_key`；未登录 + `api_key` 在客户端即被拒。
+3. 端到端（可选，需真实网关）：自定义 `api_key` 请求返回 200 且网关侧看到
+   `token == api_key`（登录与未登录皆发送）。
 
 ## 7. 验证
 
@@ -228,8 +224,7 @@ POT/PO/MO + `_catalog_oracle_ids.py` 四处生成产物，超出本批三文件�
 uv run python aixcoding/tools/verify.py --smart --paths \
   src/chrys/service/aixcoding/llm_call_interception/credential_policy.py \
   src/chrys/service/aixcoding/llm_call_interception/hooks.py \
-  src/chrys/service/aixcoding/llm_call_interception/interceptor.py \
-  aixcoding/tests/<新增测试>
+  aixcoding/tests/llm_call_interception/test_credential_policy.py
 uv run python aixcoding/tools/check_r2_diff.py --base "$(git merge-base origin/main_aixcoding_cli HEAD)"   # 期望：无上游 diff
 uv run python aixcoding/tools/check_docs.py --closure
 uv run python aixcoding/tools/gen_customizations.py --strict
@@ -245,12 +240,12 @@ uv run ty check --error-on-warning --python-platform linux src/chrys   # darwin/
 | 删/换 `token` 头丢失网关侧用户归因与配额口径 | D2 选择"替换"而非删除，`token` 头始终在场；但值变为 `api_key`，归因口径变化须责任人接受 |
 | 内网判定漏判自定义网关 host → 策略静默不生效 | D5 已列四个来源 + 回环；文档写明"不生效时与改动前一致"，可配 `AIXCODING_AUTH_SERVER_URL` 纳入 |
 | 拦截层未安装（policy 注册失败）→ 策略静默不生效 | 与既有 CSAS 头同依赖，非新增失败面；启动任务失败已有 WARNING（`startup/__init__.py:39-59`） |
-| 在 request hook 抛错被 SDK 重试放大 | 用 provider SDK 家族错误（非连接类/非 4xx-5xx），SDK 不重试 |
-| 钩子异常打断模型调用 | 所有判定降级为放行 + detail 日志；只有"未登录 + 有 key + 内网"这一确定条件才抛 |
+| 未登录 + 自定义 key 不再拒绝（按责任人要求） | 与改动前「未登录凭 `Authorization` 可请求」一致，不新增限制；仍写 `token == api_key` 使网关优先采信该 key |
+| 钩子异常打断模型调用 | 所有判定降级为放行 + detail 日志，本模块不抛错 |
 | 上游未来把 CSAS 头 hook 重构掉 | marker `# AIxCoding ...` 已在 `hooks.py`/`installer.py`；升级按 R3 冲突定位 |
 
-回滚：删除 `credential_policy.py`、还 `hooks.py` 一行调用与 `interceptor.py` 的
-`raise_credential_block`、移除测试与登记行；无数据迁移、无兼容期、无上游 diff。
+回滚：删除 `credential_policy.py`、还 `hooks.py` 一行调用、移除测试与文档更新；
+无数据迁移、无兼容期、无上游 diff。
 
 ## 9. 备选留档（路线 B，未采纳）
 

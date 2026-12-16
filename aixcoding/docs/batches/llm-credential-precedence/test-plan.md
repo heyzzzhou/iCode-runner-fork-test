@@ -2,15 +2,15 @@
 
 > 活文档（R10，不签认）；方案变更时同步更新。方案 = 路线 A（HTTP 拦截层，零上游改动）。
 
-## 一、凭据优先级与 gate（`credential_policy.apply_credential_policy`）
+## 一、凭据优先级（`credential_policy.apply_credential_policy`）
 
 | # | 场景 | 预期 | 落点 |
 |---|---|---|---|
 | T1 | 内网 host + 有 `authorization` + 有 `token` | `token` 值 == 去掉 `Bearer ` 后的裸 key（断言**不以 `Bearer ` 开头**，与登录 token 同形，见 design §0.12）；`authorization` 不变；detail `token来源=api-key` | `aixcoding/tests/` 单测（构造 `httpx.Request`） |
-| T2 | 内网 host + 有 `authorization` + 无 `token`（未登录） | 抛凭据错误（`reason=unauthenticated_byok`），不发送 | 同上 |
+| T2 | 内网 host + 有 `authorization` + 无 `token`（未登录） | 照常发送：`token` 值 == 裸 key，不抛错（2026-12-16 调整：未登录不设限制） | 同上 |
 | T3 | 内网 host + 无 `authorization` + 有 `token`（服务端 profile） | 原样：`token` = 登录值 | 同上 |
 | T4 | 内网 host + 无 `authorization` + 无 `token` | 原样（交给网关 401） | 同上 |
-| T5 | 公网 host + 有 `authorization` + 无 `token`（BYOK 未登录） | 原样，不 gate | 同上 |
+| T5 | 公网 host + 有 `authorization` + 无 `token`（BYOK 未登录） | 原样，不改写 | 同上 |
 | T6 | 公网 host + 有 `authorization` + 有 `token` | 原样，不改写 | 同上 |
 | T7 | `authorization` 为其他 scheme / 空值 | 视为无 key，原样；另含小写 `bearer <key>` 仍能剥离出裸 key（scheme 大小写不敏感） | 同上 |
 | T8 | `token` 已在 `chat_options.extra_headers` 由用户写死 | 内网 + 有 auth 时仍被替换为 `api_key`（登录值/静态值都让位） | 同上 |
@@ -32,7 +32,7 @@
 | # | 场景 | 预期 |
 |---|---|---|
 | H1 | `httpx.MockTransport` 走真实 `build_http_hooks`：内网 + auth + token | MockTransport 收到的 `token` == key |
-| H2 | 同上：内网 + auth、无 token | 请求未发出，抛 provider SDK 家族错误（不被当网络错误重试） |
+| H2 | 同上：内网 + auth、无 token（未登录） | 请求照常发出，MockTransport 收到的 `token` == key（2026-12-16 调整） |
 | H3 | 公网 profile | 头不被改写 |
 | H4 | 钩子顺序 | 凭据改写发生在 `raw_http_log` 之前，日志记录最终头 |
 | H5 | `allow_headers`/`Block` 既有策略路径 | 不回归（`gateway_status` 观察器照常工作） |
@@ -43,7 +43,7 @@
 |---|---|---|
 | D1 | `is_internal_gateway` 内部抛错 | 放行（视为外部），detail 记一次 |
 | D2 | `authorization` 解析异常 | 放行，detail 记一次 |
-| D3 | 只有"未登录 + 有 key + 内网"这一确定条件 | 才抛阻断错误 |
+| D3 | 本模块任何路径 | 不抛阻断错误（2026-12-16 调整：去掉未登录限制） |
 
 ## 必跑命令
 

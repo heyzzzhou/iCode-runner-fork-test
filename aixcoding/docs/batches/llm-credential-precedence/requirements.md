@@ -24,9 +24,11 @@ SDK 完全不发 `Authorization` 头）。
 因此在内网场景下，**已登录时**用户在自定义 profile 里填 `api_key`，请求虽带
 `Authorization: Bearer <key>`，网关仍用登录 `token` 认证——自定义 key 不生效。
 
-另有一处反直觉行为（责任人 2026-12-14 指出）：**未登录时**，登录 token 头不发送，
-请求只剩 `Authorization: Bearer <profile api_key>`，网关按 `Authorization` 认下来 ——
-于是"没登录、但配了 api_key"也能发起模型请求。这是需要一并纠正的语义缺口。
+另有一处行为（责任人 2026-12-16 调整确认）：**未登录时**，登录 token 头不发送，
+请求只剩 `Authorization: Bearer <profile api_key>`，网关按 `Authorization` 认下来。
+该行为原来没有限制。注：2026-12-14 初版曾把它列为「需要纠正的语义缺口」并要求未登录拒绝，
+2026-12-16 责任人裁决**反转**为不设未登录限制（不新增原来没有的 gate）；统一规则为
+「请求头 `token` 取值：有自定义 `api_key` 优先取 `api_key` 对应的值，否则取登录 token」。
 
 本地 mock 看不出上述差异：`aixcoding/mock/model_catalog/server.py:411-427` 的
 `/v1/chat/completions` 不校验任何凭据，直接 200。
@@ -34,19 +36,21 @@ SDK 完全不发 `Authorization` 头）。
 模型 profile 的"服务端下发 / 用户自定义"共存机制已于 2026-11-17（提交 `18ac293f`）落地：
 服务端下发文件带 `synced_from_server: true`，用户自定义文件不带标记、同步不触碰；
 同 id 冲突时服务端覆盖自定义（`catalog.py:1041` WARNING）。共存使自定义 profile 能存活，
-但没有解决凭据优先级与登录态 gate 的问题。
+但没有解决凭据优先级的问题。
 
 ## 需求目标
 
-1. **自定义 profile 填写的 `api_key` 要能生效**：已登录时，它应成为网关采信的 `token`
-   头值，**优先于**登录态注入的 token。（责任人原话：自定义和服务端共存时，自定义的
-   `api_key` 需要有高优先级，否则后端永远优先识别请求头 token，模型自定义就无从谈起。）
-2. **未登录时不得凭 `api_key` 绕过登录**：用户配了 `api_key` 但当前无有效登录态时，
-   不应放行模型请求（不符合直觉），需要明确拒绝并引导登录。
+1. **自定义 profile 填写的 `api_key` 要能生效**：模型请求头 `token` 的取值规则为
+   ——**有自定义 `api_key` 优先取 `api_key` 对应的值，否则取登录 token**。
+   已登录与未登录均按此取值，网关侧 `token` 头值等于该 `api_key`。
+   （责任人原话：自定义和服务端共存时，自定义的 `api_key` 需要有高优先级，否则后端
+   永远优先识别请求头 token，模型自定义就无从谈起。）
+2. **未登录不设限制**：移除未登录发送限制（原来没有该限制，不新增 gate）。
+   未登录且有自定义 `api_key` 时照常发送。
 3. 服务端下发 profile（不带 `api_key`）继续走登录 token，行为零变化。
-4. 公网 provider（非内网网关）行为零变化：不 gate、不改写凭据头。
+4. 公网 provider（非内网网关）行为零变化：不改写凭据头。
 5. `Authorization: Bearer` 既有行为不变（有 key 则发）。
-6. 凭据来源可观测（日志注明本次 token 来自"api-key"还是"login"，不记录 token 值）。
+6. 凭据来源可观测（日志注明本次 token 来自"api-key"，不记录 token 值）。
 
 ## 用户场景
 
@@ -61,17 +65,17 @@ SDK 完全不发 `Authorization` 头）。
 - 不改网关侧鉴权协议或网关的拒绝行为（网关是多前端共用既有逻辑，责任人已明确不动）。
 - 不改服务端模型目录下发契约（`catalog.py` 的"不下发 api_key"语义保持）。
 - 不改登录/登出流程、委托凭据（`delegation.py`）语义。
-- 不在本次做 profile UI 表单改版（只做凭据发送链路 + 未登录 gate）。
+- 不在本次做 profile UI 表单改版（只做凭据发送链路的 token 头取值）。
 - 不改任何上游源码（路线 A：全部落在 `src/chrys/service/aixcoding/` 定制路径）。
 
 ## 验收标准
 
 - [x] 已登录 + 内网网关 + 自定义 profile 填了 `api_key` 时，发往后端的请求
       `token` 头值等于该 `api_key`；`Authorization: Bearer <api_key>` 同时存在。
-- [x] 未登录 + 内网网关 + profile 填了 `api_key` 时，**不发起模型请求**，
-      返回「请先登录」类可行动提示，不得静默放行。
+- [x] 未登录 + 内网网关 + profile 填了 `api_key` 时，照常发起模型请求（不限制），
+      `token` 头值等于该 `api_key`，`Authorization: Bearer <api_key>` 同时存在。
 - [x] 服务端下发 profile（无 `api_key`）+ 内网网关时，`token` 头仍等于登录 token（零变化）。
-- [x] 公网 provider（非内网网关）任何登录态下：`token` / `Authorization` 头均不被改写，不 gate。
+- [x] 公网 provider（非内网网关）任何登录态下：`token` / `Authorization` 头均不被改写。
 - [x] 未登录 + 无 `api_key` 时，行为与改动前一致（原有失败路径不变）。
 - [x] 含 `{{ENV_VAR}}` / `{{!command}}` 占位符的 `api_key` 同样生效（`clients.py` 已解析，hook 只管头）。
 - [x] 日志可区分凭据来源，且不输出凭据值。
@@ -83,7 +87,9 @@ SDK 完全不发 `Authorization` 头）。
       （目标用例 + 完整定制套件）作为证据，见 `verification.md`。
 
 > 2026-12-15 核对：以上验收项均已有实现 + 测试/记录证据（`aixcoding/tests/llm_call_interception/test_credential_policy.py`，
-> 35 passed；`verification.md`、`self-review.md`）。两条带注的偏差已由责任人知晓并接受。
+> 35 passed；`verification.md`、`self-review.md`）。
+> 2026-12-16 责任人调整：token 头取值规则改为「有自定义 api_key 优先取 api_key，否则取登录 token」，
+> 去掉未登录发送限制；设计/代码/测试同步更新，验证见 `verification.md` 2026-12-16 节。
 
 ## 开放问题
 

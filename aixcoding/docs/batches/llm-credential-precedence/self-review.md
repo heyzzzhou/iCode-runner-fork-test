@@ -58,3 +58,30 @@
 4. **`_internal_hosts()` 每请求重算（评审 minor 4）——同意自评审裁决不修**：三源均为本地内存/配置读取、成本极低；缓存需处理失效与并发，违反 R5 最小变更。
 
 评审人本机复跑门禁与开发侧一致：目标测试 33 passed；`check_r2_diff` 零上游改动；`gen_customizations --strict` OK；Ruff check/format 通过；Ty 三平台通过；`check_docs --closure` 仅剩本文件状态签署一项。
+
+## 2026-12-16 责任人调整记录（非新评审）
+
+责任人调整需求：请求头 `token` 取值规则为「有自定义 `api_key` 优先取 `api_key` 对应的值，
+否则取登录 token」；去掉未登录发送限制（原来没有该限制）。据此：
+- `credential_policy.apply_credential_policy` 去掉登录态判断与拒绝分支，内网 + 有 Bearer key
+  即写 `token = api_key`；`interceptor.raise_credential_block` 移除；`hooks.py` 调用不变。
+- 测试更新为未登录自定义 key 照常发送且 `token == api_key`，目标测试 **34 passed**；
+  ruff/format、`check_docs`/`--closure`、`check_r2_diff`、`gen_customizations --strict` 全绿。
+- 文档（design/requirements/test-plan/plan/verification）同步；按 R10 分档（签认后仅 R2 清单变更须重签，本批 R2 清单未变、零上游）design 无需重签；头部确认日期由责任人于 2026-12-16 更新。
+
+## 2026-12-16 调整后的独立评审处置（评审 AI：独立只读评审子代理，general-purpose）
+
+评审对象：本分支未提交的 11 文件调整（相对 `1208aae1`）。结论：代码本身正确、零上游 diff，
+初判 2 个治理/安全层 blocker + 1 个 minor；**复审撤回 design 重签 blocker，保留 1 个 blocker（mock 明文）+ 1 个 minor**：
+1. **design 签认失效（R10）——复审撤回，非 blocker**：`DEVELOPMENT.md:106` 签认分档明确
+   决策档签认后仅 R2 清单（上游改动批准对象）变更须重签，其他内容变更不重签；本批 R2 清单
+   为「无」且零上游 diff，故 design 正文修改无需重签。头部确认日期仍由责任人更新为 2026-12-16。
+   此前本评审段所写「必须重签」与 2026-12-16 节撤回「design 无需重签」的说法均以此为准纠正。
+2. **mock 凭据日志改明文（安全回退 + 范围外）——保留 blocker，已处置**：`aixcoding/mock/model_catalog/server.py`
+   删掉 `_mask_value` 并明文打印 `authorization`/`token`，无契约测试且与凭据批次无关。
+   处置：**回退**该 mock 明文改动（恢复 `_mask_value` 打码与 README 描述），`aixcoding/mock/`
+   相对 HEAD 零 diff，本批保持零范围外改动。
+3. **minor**：补写「未登录不设限」对 2026-12-14「语义缺口」立场的反转依据（design §D4 与
+   requirements 背景已补）。
+
+（本地复跑证据见 `verification.md` 2026-12-16 节。）
