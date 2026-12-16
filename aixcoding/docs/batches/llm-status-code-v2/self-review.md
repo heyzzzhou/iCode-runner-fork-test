@@ -7,7 +7,7 @@
 
 - 责任人：李海潮
 - 状态：已确认
-- 确认日期：2026-12-16
+- 确认日期：2026-12-09
 - 确认意见：无特殊意见
 - 开发 AI：llm-status-code-v2 原实施会话（现有提交未记录模型标识）；Blocker 修复与文档补充为 CodeBuddy 主会话
 - 评审 AI：CodeBuddy `code-explorer` 子代理（独立只读会话，两轮：初评 + blocker 修复复审）
@@ -189,7 +189,7 @@
     责任人已选择恢复原日期 2026-12-04，该文件相对 HEAD 无改动；`queue_frames.py` 的读取口径变更
     以 `llm-status-code-v2/design.md` §十二（确认意见⑩ / ⑪）为签认依据。
 
-## 2026-12-16 评审轮次：流式建流失败追码（design §十三，**待责任人签认**）
+## 2026-12-16 评审轮次：流式建流失败追码（design §十三，已签认：确认意见⑫）
 
 - 轮次：独立只读审查 1 轮（CodeBuddy `verifier` 子代理），结论「有条件通过」。
 - 评审对象：`src/chrys/service/llm/observer.py` 的 `attach_stream` / `_close_dropped_stream` 两处改动
@@ -207,5 +207,16 @@
 - 复验结果：新增 4 例 4 passed；网关文件 143 passed；定制 llm 全量 300 passed；上游 observer 13 passed；
   ruff check / format 全绿；`gen_customizations.py` 跟踪树内 0 error（两 marker 已登记）；`check_docs.py` OK。
 - 治理状态：代码已按责任人「帮我修复，我重新签认」授权先行落地（ADR-0012 签认后行的已知偏差，如实记录）；
-  **design.md §十三 顶部四栏待责任人本人签认（R10），签认前不得视为已批准**。签认后本轮次即闭合。
+  **design.md §十三 已由责任人本人在确认意见⑫签认（R10）**。签认后本轮次闭合。
+
+## 2026-12-16 整改复审：Request changes（B-1 / B-2）
+
+- 轮次：评审 AI 给出 Request changes（方案与实现通过，2 项合并前必须处置）→ 责任人签认 design ⑫ → 作者侧整改 → 增量复审。
+- B-1（流程 blocker，已闭合）：责任人本人在 `design.md` 确认意见追加 ⑫，追认 §十三方案、R2 新增行 +4/−6、两个定制点、
+  B-2 副作用裁决与 ADR-0012 偏差；同步清理 design / plan / self-review / verification 中「待签认/待办」表述。
+- B-2（major，已闭合，选择接受）：design §13.9 补「副作用与接受记录」及实测 retryable 表；requirements §9.2.3 / §9.3
+  改为事实并补副作用验收；新增 T38 真实流参数化测试（R 域/非 R 码各一例、带 `__cause__`，断言 `classify_error().retryable`
+  跟随 carrier）；test-plan 补 T34–T38 行。责任人已在 ⑫ 明确接受该副作用。
+- 作者侧复验：新增测试、网关文件与定制 llm 套件结果见 `verification.md` 2026-12-16 整改节。
+- 复审范围（评审侧）：仅审增量——design ⑫ 与「待签认」清理、B-2 落盘与 T38、CI 绿。
 

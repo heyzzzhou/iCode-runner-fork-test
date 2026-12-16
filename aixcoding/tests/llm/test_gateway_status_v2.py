@@ -999,6 +999,30 @@ def _stream_401(code: str, *, message: str) -> BaseException:
     return ChatClientException(f"Chat Completions request failed: {message}", inner_exception=sdk_error)
 
 
+def _stream_failure(code: str, *, status: int, message: str) -> BaseException:
+    """A real SDK status error wrapped the way ``raise … from ex`` wraps it.
+
+    Unlike ``_stream_401`` this sets ``__cause__`` explicitly, so the default
+    (pre-carrier) retry verdict is driven by the HTTP status — matching the
+    shape used for the design §13.9 side-effect table.
+    """
+    from openai import APIStatusError
+
+    from chrys.foundation.errors.route import ROUTE_EXTENSION_KEY, RouteFacts, origin_of
+    from chrys.kernel.exceptions import ChatClientException
+
+    body = {"success": False, "message": message, "code": status, "detail": "token is empty", "result": None, "e": None}
+    request = httpx.Request("POST", "http://81.89.182.150/aicoding/api/v3/chat/completions")
+    target = origin_of(str(request.url))
+    assert target is not None
+    request.extensions[ROUTE_EXTENSION_KEY] = RouteFacts(target, None, first_hop_reached=True)
+    response = httpx.Response(status, headers={"x-csas-status-code": code}, request=request, json=body)
+    sdk_error = APIStatusError(message, response=response, body=body)
+    wrapped = ChatClientException(f"Chat Completions request failed: {message}", inner_exception=sdk_error)
+    wrapped.__cause__ = sdk_error
+    return wrapped
+
+
 def _trace_stub() -> SimpleNamespace:
     """The exchange trace methods the stream hooks touch on a failing, non-owned stream."""
     return SimpleNamespace(chunk_observed=lambda **_: None, finished=lambda **_: None, abandon=lambda: None)
@@ -1128,3 +1152,54 @@ def test_stream_failure_owned_trace_is_still_closed() -> None:
     assert caught is wrapped
     assert read(wrapped) is not None
     assert finished == [ExchangeOutcome.ERROR]
+
+
+@pytest.mark.parametrize(
+    ("code", "status", "gateway_retryable"),
+    [
+        ("S00RP001", 503, False),  # R domain: carrier overrides a retryable HTTP status
+        ("S00UM1001", 400, True),  # non-R: carrier overrides a terminal HTTP status
+    ],
+    ids=["r-domain-overrides-retryable-status", "non-r-overrides-terminal-status"],
+)
+def test_stream_failure_retryable_follows_carrier(code: str, status: int, gateway_retryable: bool) -> None:
+    """B-2 side effect: a stream failure's retry verdict follows the attached carrier.
+
+    The exception is wrapped with ``__cause__`` (the client's ``raise … from ex``
+    shape), so without the carrier ``classify_error`` would decide from the HTTP
+    status alone — the opposite verdict in both cases below. Once the cleanup
+    hook attaches the carrier, the gateway's prefix verdict wins, matching
+    design §13.9.
+    """
+    from chrys.kernel import ResponseStream
+    from chrys.service.llm.observer import ExchangeRecorder
+
+    wrapped = _stream_failure(code, status=status, message="网关拒绝")
+    baseline = classify_error(wrapped)
+    assert baseline.retryable is (not gateway_retryable)  # carrier-free verdict is the opposite
+
+    async def updates() -> Any:
+        raise wrapped
+        yield  # pragma: no cover - makes this an async generator
+
+    stream = ResponseStream(updates())
+    recorder = ExchangeRecorder(trace=_trace_stub(), owned=False)
+    recorder.attach_stream(stream)
+    caught = asyncio.run(_consume_failing_stream(stream))
+
+    assert caught is wrapped
+    assert wrapped.__cause__ is not None
+    carrier = read(wrapped)
+    assert carrier is not None
+    assert (carrier.unified_code, carrier.retryable) == (code, gateway_retryable)
+
+    classified = classify_error(wrapped)
+    assert classified.retryable is gateway_retryable
+    assert classified.transient is gateway_retryable
+
+    facts = failure_facts(wrapped)
+    assert facts is not None
+    assert (facts.unified_code, facts.retryable) == (code, gateway_retryable)
+    fields = failure_fields(facts, None, None)
+    assert fields["errorCode"] == code
+    assert fields["retryable"] is gateway_retryable

@@ -569,7 +569,7 @@ uv run python aixcoding/tools/check_docs.py --closure
 `git diff --check` 无告警。`test-plan.md` 覆盖映射经 markdown-it 复析：表格 13 行完整（末行为 T33），
 finding-4 注记为独立 blockquote。
 
-## 2026-12-16：流式建流失败追码（design §十三，待签认）
+## 2026-12-16：流式建流失败追码（design §十三，已签认：确认意见⑫）
 
 现场：内网 v0.38.0-dev-7e224b1，流式请求 `stream:true`（profile `qwen_chat_long`）建流阶段 HTTP 401，
 响应头 `x-csas-status-code: S00RA003`，body contract B；TUI 无 `(S00RA003)`。CD run `49548900355`
@@ -580,7 +580,7 @@ commit `7e224b18` 已确认含全部既有修复，排除版本缺口。
 `design.md` §十三 + R2 清单 + 2 条定制点登记；requirements §9 / test-plan T34-T37 / plan 增补节。
 
 ```
-uv run pytest aixcoding/tests/llm/test_gateway_status_v2.py -n0 -q -k "stream_open_http_401 or stream_success_non_owned or dropped_stream_cleanup or stream_failure_owned"
+uv run pytest aixcoding/tests/llm/test_gateway_status_v2.py -n0 -q -k "stream_open_http_401 or dropped_stream_cleanup or stream_failure_owned or stream_failure_retryable"
 uv run pytest aixcoding/tests/llm/test_gateway_status_v2.py -n0 -q
 uv run pytest aixcoding/tests/llm -n0 -q -m "not integration and not gc_calibration"
 uv run pytest tests/service/llm/test_observer.py -n0 -q -m "not integration and not gc_calibration"
@@ -601,7 +601,29 @@ uv run python aixcoding/tools/check_docs.py
 `ident auth failed(S00RA003)`）。
 
 未验证：真实网关 live E2E（沿用批次既有风险）；`--full` 全量未跑（本次为单点增补，采用 Smart Test 等价的定向全量
-llm + 上游 observer）。签认：design §十三 **待责任人本人签认**（R10）。
+llm + 上游 observer）。签认：design §十三 已由责任人本人在确认意见⑫签认（R10）。
+
+## 2026-12-16 整改复验（Request changes：B-1 / B-2）
+
+评审给出 Request changes（方案与实现通过、2 项合并前必处置）。责任人签认 design ⑫（选择 B-2(a) 接受副作用）后，
+作者侧完成落盘并复验如下：
+
+```
+uv run pytest aixcoding/tests/llm/test_gateway_status_v2.py -n0 -q
+uv run pytest aixcoding/tests/llm -n0 -q -m "not integration and not gc_calibration"
+uv run ruff check src/chrys/service/llm/observer.py aixcoding/tests/llm/test_gateway_status_v2.py
+uv run ruff format --check src/chrys/service/llm/observer.py aixcoding/tests/llm/test_gateway_status_v2.py
+uv run python aixcoding/tools/check_docs.py
+uv run python aixcoding/tools/check_docs.py --closure
+git diff --check 94ccff9d..<head>
+```
+
+结果（逐条，Windows / 本次实际执行）：T38 等流式定向 6 例 **6 passed**；网关文件 **145 passed**；
+定制 llm 全量 **302 passed**；ruff check **All checks passed**、format **1 file already formatted**；
+`check_docs.py` 与 `--closure` 均 **OK**（37 ADR / 61 design / 60 self-review）；`git diff --check` 无告警。
+
+落盘清单：design §13.9 副作用与接受记录 + §五逐行归属 §十三行 + §六三条隐式假设；requirements §9.2.3/§9.3 改为事实；
+test-plan 补 T34–T38；self-review 追加整改复审节。未改上游代码（observer.py 仍为 a6aac695 的 +4/−6）。
 
 
 

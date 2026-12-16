@@ -152,7 +152,10 @@ body 为 contract B），TUI 展示了网关文案但未追加 `(S00RA003)`。�
 1. 流式请求在建流阶段（SDK 抛 `APIStatusError`、被包成 `ChatClientException`）失败时，仍能沿响应头挂上 carrier，
    `failure_facts().unified_code` 拿到 8 位码，TUI 追加 `(S00…)`。
 2. 不改变 trace 所有权：non-owned 流的失败只挂 carrier，不关闭/abandon 由 loop 持有的 trace。
-3. 不改动码表、识别门槛、重试语义、ACP/日志口径；非流式行为逐字不变。
+3. 码表、识别门槛与非流式行为逐字不变；流式失败挂上 carrier 后，其 `retryable` 由 `classify_error` 读取并覆盖
+   `transient`，ACP `failure_fields` 的 `errorCode` / `retryable` 与挂载 detail 日志首次在流式主路径生效。
+   这是责任人 2026-12-10 确认的「R 域不重试、其余重试」统一规则贯通至流式路径，已在确认意见⑫明确接受
+   （含「排队重复/取消/正在执行/未找到」等非 R 码今后按该规则重试）；详见 design §13.9。
 
 ### 9.3 验收标准
 
@@ -162,5 +165,8 @@ body 为 contract B），TUI 展示了网关文案但未追加 `(S00RA003)`。�
 2. 上述失败中，non-owned trace 的 `finished` / `abandon` 均未被调用。
 3. 既有网关测试（143 例）、定制 llm 全量（300 例）、上游 observer（13 例）零回归；owned 流失败与
    non-owned 成功/abandon 的所有权语义由定向用例锚定。
+4. 真实 `ResponseStream` 建流失败（带 `__cause__` 的包装异常）挂上 carrier 后，`classify_error().retryable`
+   跟随 carrier：R 域码（如 `S00RP001`）为 `False`、非 R 码（如 `S00UM1001`）为 `True`，且 `failure_facts`
+   与 ACP `failure_fields` 的 `retryable` / `errorCode` 与之逐字段一致（对应 design §13.9、测试 T38）。
 
 详见 `design.md` §十三。

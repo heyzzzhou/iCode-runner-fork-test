@@ -142,16 +142,16 @@ R2 表、登记表（`tui-error-shows-unified-code` 计数 1→7）与 design �
 
 | 步骤 | 状态 | 产物 |
 |---|---|---|
-| 需求/验收 | 完成 | `requirements.md` §9 |
-| design（§十三，含备选/R2/登记） | AI 起草完成，**待责任人签认** | `design.md` §十三 + R2 清单 + 2 条定制点登记 |
-| test-plan 覆盖矩阵 | 完成 | T34 / T35 / T36 / T37 四行 |
+| 需求/验收 | 完成 | `requirements.md` §9（含 §9.2.3 副作用、§9.3 T38 验收） |
+| design（§十三，含备选/R2/登记） | 责任人已签认（确认意见⑫） | `design.md` §十三 + §13.9 副作用与接受记录 + R2 清单 + 2 条定制点登记 |
+| test-plan 覆盖矩阵 | 完成 | T34 / T35 / T36 / T37 / T38 五行 |
 | 实施：observer.py +4/−6 | 完成 | `attach_stream` 全流挂 cleanup hook；`_close_dropped_stream` abandon 保留 owned 守卫 |
-| 测试：T34 / T35 / T36 / T37 | 完成，通过 | `aixcoding/tests/llm/test_gateway_status_v2.py` 四条新例 |
+| 测试：T34 / T35 / T36 / T37 / T38 | 完成，通过 | `aixcoding/tests/llm/test_gateway_status_v2.py` 四条 + T38 副作用参数化两例 |
 | 验证 | 完成 | `verification.md` 2026-12-16 节 |
-| 双 AI 自审 | 待进行 | `self-review.md` 追加 2026-12-16 轮次 |
-| 责任人签认 | **待办** | design.md 顶部四栏 + §十三 由责任人本人填写 |
+| 双 AI 自审 | 完成 | `self-review.md` 2026-12-16 轮次（作者侧整改 + 评审 AI 复审） |
+| 责任人签认 | 完成 | `design.md` 顶部确认意见⑫（责任人本人填写） |
 
-> 续接入口：责任人签认 design §十三 后，完成双 AI 自审并追加 `self-review.md`，即可随 PR 交付。
-> 代码已按「帮我修复，我重新签认」授权先行落地；签认前不得视为已批准（R10）。
+> 状态：design §十三 已由责任人本人在确认意见⑫签认，双 AI 自审已记入 `self-review.md`，可随 PR 交付。
+> 代码先于签认落地系按「帮我修复，我重新签认」授权，已在确认意见⑫一并追认（ADR-0012 偏差）。
 
 

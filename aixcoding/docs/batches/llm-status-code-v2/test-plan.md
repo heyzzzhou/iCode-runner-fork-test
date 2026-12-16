@@ -46,6 +46,11 @@
 | T31 | §8.1 遍历兜底（2026-12-15 增补） | 链无法遍历时不得顶替原始失败 | `llm/test_model_queue_frames.py::test_an_unwalkable_chain_leaves_the_failure_unchanged` | 外层 `status_code` 属性抛异常时守卫原样抛出**原异常对象**（不产生新异常） |
 | T32 | §8.1 已知边界（2026-12-15 增补） | 节点自带 HTTP 状态时不再下钻 | `llm/test_gateway_status_v2.py::test_a_node_with_its_own_http_status_is_not_descended` | 外层带 `status_code` 时 `translate_gateway_failure` 返回 `None`（钉住 `iter_explicit_graph` 语义） |
 | T33 | §8.1 门槛可达面（minor-5 裁决：补；确认意见⑪ 已签认，2026-12-15 已实施） | 链上内层 `err_code` 码表外非空串仍按既有宽松规则识别 | `llm/test_gateway_status_v2.py::test_wrapped_inner_legacy_err_code_is_still_a_gateway_failure` | 外层非网关 body + 内层 `{"err_code": "WHATEVER_UNKNOWN", "code": 502, …}`：翻译结果与**未包装同 body** 的 `code`/`kind`/`retryable`/carrier 五字段逐字段一致（仅锚定现状，不放宽也不收紧） |
+| T34 | §9.3 流式建流 HTTP 401 经 cleanup hook 追码 | 真实 `ResponseStream` 建流失败仍挂 carrier、TUI 追码 | `llm/test_gateway_status_v2.py::test_stream_open_http_401_attaches_carrier_via_cleanup_hook` | 真实 `APIStatusError` → `ChatClientException` → `ResponseStream`（生成器抛错）→ `ExchangeRecorder(owned=False).attach_stream`：冒出的异常带 carrier、`failure_facts().unified_code == "S00RA003"`、追码文本含 `(S00RA003)` |
+| T35 | §9.3 non-owned 流失败不关闭 trace | carrier 挂上但不碰 loop 持有的 trace | `llm/test_gateway_status_v2.py::test_stream_open_http_401_non_owned_trace_is_not_closed` | 同上失败路径；non-owned trace 的 `finished` / `abandon` 均未被调用，`read(wrapped)` 非空 |
+| T36 | §9.3 owned 流失败仍关闭 exchange | 改动前 owned 行为不变 | `llm/test_gateway_status_v2.py::test_stream_failure_owned_trace_is_still_closed` | owned 流失败：`finished == [ExchangeOutcome.ERROR]`、异常带 carrier |
+| T37 | §9.3 `_close_dropped_stream` 所有权四组合 | 仅 owned+abandon 触发 abandon，其余空操作 | `llm/test_gateway_status_v2.py::test_dropped_stream_cleanup_respects_trace_ownership` | 真实 `_close_dropped_stream`：owned/non-owned × 成功/abandon 四组合，只有 owned+abandon 得 `["abandon"]` |
+| T38 | §13.9 副作用：流式失败 retryable 跟随 carrier | R 域覆盖可重试状态、非 R 覆盖终态，带 `__cause__` | `llm/test_gateway_status_v2.py::test_stream_failure_retryable_follows_carrier` | 参数化两例（`S00RP001`/503→False，`S00UM1001`/400→True）：无 carrier 时基线判定相反；挂 carrier 后 `classify_error().retryable` / `transient`、`failure_facts().retryable`、ACP `retryable` / `errorCode` 逐字段跟随 |
 
 ## requirements 验收 → 用例映射
 
@@ -68,6 +73,7 @@
 | §9.3 non-owned 流失败不关闭/abandon trace | T35 |
 | §9.3 owned 流失败仍以 ERROR 关闭 exchange | T36 |
 | §9.3 `_close_dropped_stream` owned/non-owned × 成功/abandon 四组合 | T37 |
+| §9.3 副作用（design §13.9）：retryable / ACP errorCode 跟随 carrier | T38 |
 
 > 覆盖边界（PR #183 复审 finding-4，仅记录）：T26 覆盖的是**经 `translate`** 的终态识别；
 > `terminal_queue_rejection` 的独立路径（不经 `translate`，仅靠异常 `.code` 属性、无 body）在包装下
