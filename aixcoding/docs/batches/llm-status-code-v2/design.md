@@ -225,9 +225,10 @@ HTTP 状态即真实值，`kind` 保持现行判定；`retryable` 由定制层�
 9. **hook 抛错会顶替原异常**（§十三新增依赖）：`_run_cleanup_hooks` 收集 hook 异常并以 teardown error 重抛，
    故安装函数与 hook 全链路吞错（`attach_outband_failure` 自身亦全吞错）；失效表现：无害降级为不挂码。
 10. **成功耗尽、取消与非流式结果 hook 均为空操作**（§十三新增依赖）：成功 finalize 时 `_stream_error` 为空；
-    取消走 `aclose`，不执行 cleanup hooks；非流式结果非 `ResponseStream`，isinstance 守卫直接跳过；带内
-    已挂 carrier 由 `attach_outband_failure` 的「已有不覆盖」保证。与 §六假设 1（非流式失败必调 `failed`）
-    合起来覆盖失败/成功/取消三态。
+    取消走 `aclose`——cleanup hooks 虽会执行（`aclose` 的 finally），但 `CancelledError` 不进 `except
+    Exception`、`_stream_error` 保持为空，hook 读空即空操作；非流式结果非 `ResponseStream`，isinstance
+    守卫直接跳过；带内已挂 carrier 由 `attach_outband_failure` 的「已有不覆盖」保证。与 §六假设 1（非流式
+    失败必调 `failed`）合起来覆盖失败/成功/取消三态。
 
 ## 七、风险与最坏情况
 
@@ -451,7 +452,7 @@ TUI 展示了网关文案，但**没有追加 `(S00RA003)`**。CD run `495489003
 anthropic_messages）全部经此唯一公共出口；`WireCall.observe` 对流原样返回同一对象，故 hook 挂在消费方
 拿到的流上。
 
-`install_stream_failure_hook`（定制包，+39/−5 含 docstring 扩展）：对 `ResponseStream` 实例挂一个 cleanup
+`install_stream_failure_hook`（定制包，+41/−5 含 docstring 扩展与降级日志）：对 `ResponseStream` 实例挂一个 cleanup
 hook——hook 在 kernel 失败 pull 的 `_stream_error` 置位期间同步执行（§六假设 8），读到非空即调既有幂等的
 `attach_outband_failure`（§六假设 10 保证成功/取消/非流式均为空操作、带内已挂不覆盖）。安装函数与 hook
 全链路吞错（§六假设 9：hook 抛错会被 kernel 以 teardown error 顶替原异常），安装失败降级记一行 detail

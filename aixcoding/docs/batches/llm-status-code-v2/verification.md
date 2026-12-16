@@ -630,7 +630,7 @@ test-plan 补 T34–T38；self-review 追加整改复审节。未改上游代码
 责任人裁决把 §十三 实现由 observer.py（⑫ 所签，未合并）切换为方案 X，本节记录切换后的验证。
 改动（worktree）：`src/chrys/service/llm/observer.py` 回退至与 `main_aixcoding_cli` 逐字一致
 （`git diff main_aixcoding_cli -- <file>` 为空）；`src/chrys/service/llm/wire_client.py` +9/−1（流出口接线，
-单 marker）；定制包 `attach.py` +39/−5（新增 `install_stream_failure_hook` + docstring 扩展；含评审整改：
+单 marker）；定制包 `attach.py` +41/−5（新增 `install_stream_failure_hook` + docstring 扩展；含评审整改：
 安装失败降级记 detail debug）、`__init__.py` +2/−1（导出）；测试文件改写（旧 seam 测试 5 条替换为
 T34–T41 八条）；design/test-plan/requirements/plan/error-pipeline 同步改写。
 

@@ -244,3 +244,13 @@
   ruff check / format 全绿（详见 `verification.md` 2026-12-16 方案切换节）。
 - 治理状态：代码按责任人 2026-12-16 的明确指令先行落地（ADR-0012 偏差，经确认意见⑬追认闭环）；
   **design.md §十三 方案切换已由责任人签认（确认意见⑬，R10）**，签认句尾过时引语经本人指令修正为「现予确认」。
+
+## 2026-12-16 PR #186 评审循环：第 1 轮（推送 688d7d0c 后）
+
+- 轮次：独立只读评审 AI 对 PR 累计 diff（`wire_client.py` +9/−1、T34–T41、六份文档 + error-pipeline）整轮评审，HEAD 688d7d0c。
+- 裁决：**有条件通过**——代码/测试/文档/登记/治理全部核实通过（三协议经唯一 `@final` 出口、时序契约逐行相符、marker 与登记精确对账、148/305/48 复现、ty 三平台全绿）；唯一合并前条件为 GitHub PR 标题与描述更新为方案 X 口径（[major]：现描述仍是⑫口径，对「唯一上游文件」的陈述与实际 diff 相反，且含已撤销的定制点与语义相反的非目标；修正文本已交责任人，本机无 `gh`，由责任人网页更新）。
+- minor（2 项，均复核属实并修复）：
+  1. §六假设 10 误述取消路径机制：kernel `aclose` 的 finally 会执行 cleanup hooks（`_types.py` 已核），`CancelledError` 不进 `except Exception`、`_stream_error` 保持为空，hook 读空即空操作——安全性结论不变，机制描述已改为与实际一致。
+  2. `attach.py` 行数失真：降级日志整改后实际 `+41/−5`（`git diff --numstat` 复核），design §13.3 与 verification 方案切换节已由 +39/−5 回填。
+- 其余维度（方案实现核心区、上游接触面、测试锚定、i18n、跨平台）：未发现。
+- 复验：`check_docs.py` 与 `--closure` OK、`git diff --check` 干净；本轮为 docs-only 修复，代码与测试未动（148 / 305 / 48 维持）。
