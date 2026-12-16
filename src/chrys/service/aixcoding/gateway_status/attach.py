@@ -1,14 +1,16 @@
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 
-"""Attach the gateway carrier to an out-of-band (non-streaming) failure.
+"""Attach the gateway carrier to an out-of-band failure.
 
 In-band failures travel as SSE error frames and are translated by
 :mod:`~chrys.service.aixcoding.gateway_status.translate`. Out-of-band ones are
 plain HTTP 4xx/5xx responses: the OpenAI SDK raises an ``APIStatusError`` whose
 ``response.headers`` carry the 8-digit code and whose body carries the numeric
-status and the gateway's message. Nothing of that reaches the ACP wire today, so
-this module copies it onto the exception as a :class:`GatewayFailure` — the same
-carrier ``failure_facts`` already reads for in-band failures.
+status and the gateway's message — on a pending response, or on a stream that
+dies while it is being opened, before the first frame could carry anything.
+Nothing of that reaches the ACP wire today, so this module copies it onto the
+exception as a :class:`GatewayFailure` — the same carrier ``failure_facts``
+already reads for in-band failures.
 
 The exception, response, HTTP status and kind stay as they are (the spec's
 "non-streaming HTTP 500" is a target contract, not current behaviour); the
@@ -76,6 +78,40 @@ def attach_outband_failure(exc: BaseException) -> None:
             return
     except Exception:
         _detail_logger.debug("网关带外挂载失败，异常保持原样", exc_info=True)
+
+
+def install_stream_failure_hook(stream: Any) -> None:
+    """Install the cleanup hook that carries the gateway code on a failed stream.
+
+    A stream that dies while it is being opened (a real 4xx/5xx before the
+    first SSE frame) carries no in-band frame to translate. The kernel records
+    the failed pull's error on ``_stream_error`` and runs the cleanup hooks
+    while it is still there, on the way to re-raising — the same timing
+    upstream's response validation already relies on. The hook reads that
+    error and attaches the carrier :func:`attach_outband_failure` would put on
+    a non-streaming failure; it is idempotent, so an error that already carries
+    an in-band carrier keeps it. Installed on every stream, with or without a
+    trajectory trace (the exchange recorder only reports owned ones); anything
+    that fails here is swallowed, because a display carrier must never change
+    a model call.
+    """
+    try:
+        from chrys.kernel import ResponseStream
+        from chrys.kernel.instrumentation import _stream_error_of
+
+        if not isinstance(stream, ResponseStream):
+            return
+
+        def _attach_stream_error() -> None:
+            error = _stream_error_of(stream)
+            if error is not None:
+                attach_outband_failure(error)
+
+        stream.with_cleanup_hook(_attach_stream_error)
+    except Exception:
+        # Degradation stays traceable (the install must never break a call,
+        # but a silent feature loss would be undiagnosable).
+        _detail_logger.debug("网关流失败钩子安装失败，流保持原样", exc_info=True)
 
 
 def _failure_for(node: BaseException) -> tuple[GatewayFailure, str, int | None] | None:
@@ -151,4 +187,4 @@ def _trace_id(body: Any) -> str | None:
     return value if isinstance(value, str) and value else None
 
 
-__all__ = ["attach_outband_failure"]
+__all__ = ["attach_outband_failure", "install_stream_failure_hook"]

@@ -22,6 +22,22 @@ import pytest
 from chrys.app.acp.errors import failure_fields
 from chrys.foundation.errors import classify_error, failure_facts
 from chrys.foundation.models.failures import FailureFacts
+from chrys.foundation.trajectory.context import (
+    TRAJECTORY_EXCHANGE_KWARG,
+    ExchangeTrace,
+    TrajectoryContext,
+    main_actor,
+)
+from chrys.foundation.trajectory.envelope import ActorRole
+from chrys.foundation.trajectory.event_types import EventType, ExchangeOutcome
+from chrys.kernel import (
+    ChatResponse,
+    ChatResponseUpdate,
+    Content,
+    Message,
+    ResponseStream,
+    internal_side_call_scope,
+)
 from chrys.service.aixcoding.gateway_status import (
     CARRIER_ATTRIBUTE,
     GatewayFailure,
@@ -39,6 +55,8 @@ from chrys.service.aixcoding.gateway_status.codes import (
     verdict_for,
 )
 from chrys.service.aixcoding.gateway_status.outband import OutbandGatewayObserver, header_code
+from chrys.service.llm.observer import WireCallObserver
+from chrys.service.llm.wire_client import WireClient
 
 
 class _Bare(Exception):
@@ -1023,9 +1041,72 @@ def _stream_failure(code: str, *, status: int, message: str) -> BaseException:
     return wrapped
 
 
-def _trace_stub() -> SimpleNamespace:
-    """The exchange trace methods the stream hooks touch on a failing, non-owned stream."""
-    return SimpleNamespace(chunk_observed=lambda **_: None, finished=lambda **_: None, abandon=lambda: None)
+class _RecordingSink:
+    """The one method the exchange markers need: queue the draft, keep it readable."""
+
+    def __init__(self) -> None:
+        self.drafts: list[Any] = []
+
+    def emit_soon(self, draft: Any) -> None:
+        self.drafts.append(draft)
+
+
+def _recording_trajectory() -> tuple[TrajectoryContext, _RecordingSink]:
+    """A real ``TrajectoryContext`` narrowed to one exchange, over a recording sink."""
+    sink = _RecordingSink()
+    context = TrajectoryContext(
+        sink=sink,  # type: ignore[arg-type]
+        session_id="session-stream-test",
+        actor=main_actor("session-stream-test"),
+        turn_id="turn-1",
+        cycle_operation_id="cycle-1",
+        exchange_operation_id="exchange-1",
+    )
+    return context, sink
+
+
+class _StreamFailureClient(WireClient):
+    """A minimal wire client whose stream dies with *error* on its first pull.
+
+    Drives the real ``WireClient._inner_get_response`` — the one exit every
+    protocol's stream crosses — over a real ``ResponseStream``. The failure
+    shape is the client's own wrapping of the SDK error; ``observer=None``
+    (the default) is the state a wire client is in when the session records
+    no trajectory, which is exactly the case the stream hook exists for.
+    """
+
+    model = "test-model"
+
+    def __init__(self, error: BaseException, *, observer: WireCallObserver | None = None) -> None:
+        super().__init__(observer=observer)
+        self._error = error
+
+    def _send(self, **kwargs: Any) -> Any:
+        raise AssertionError("only the stream path is under test here")
+
+    def _open_stream(self, **kwargs: Any) -> Any:
+        error = self._error
+
+        async def updates() -> Any:
+            raise error
+            yield  # pragma: no cover - makes this an async generator
+
+        return ResponseStream(updates())
+
+
+class _StreamSuccessClient(WireClient):
+    """A minimal wire client whose stream completes with one update and a final response."""
+
+    model = "test-model"
+
+    def _send(self, **kwargs: Any) -> Any:
+        raise AssertionError("only the stream path is under test here")
+
+    def _open_stream(self, **kwargs: Any) -> Any:
+        async def updates() -> Any:
+            yield ChatResponseUpdate(contents=[Content.from_text("done")])
+
+        return ResponseStream(updates(), finalizer=ChatResponse.from_updates)
 
 
 async def _consume_failing_stream(stream: Any) -> BaseException | None:
@@ -1037,27 +1118,19 @@ async def _consume_failing_stream(stream: Any) -> BaseException | None:
     return None
 
 
-def test_stream_open_http_401_attaches_carrier_via_cleanup_hook() -> None:
-    """A stream that fails while opening (HTTP 401, no SSE frame) still gets its 8-digit code attached.
+def test_stream_open_http_401_carries_the_gateway_code_without_a_trace() -> None:
+    """A stream that fails while opening (HTTP 401, no SSE frame) carries its 8-digit code — no trace needed.
 
-    The main agent's trace is non-owned, so this only works because the cleanup
-    hook is installed on every stream and ``failed()`` attaches the carrier before
-    the ownership guard. Regression anchor for the 2026-12-16 fix: previously the
-    hook was installed only for owned streams, so this failure lost the code.
+    Driven through the real ``_inner_get_response`` with no observer at all,
+    which is the state the fix targets: the exchange recorder only reports
+    owned streams, so before this change a main-agent stream failure lost the
+    code entirely (design §13.2). The hook installed at the wire exit attaches
+    it here, and the TUI copy ends with the code.
     """
-    from chrys.kernel import ResponseStream
-    from chrys.service.llm.observer import ExchangeRecorder
-
     wrapped = _stream_401("S00RA003", message="身份验证未通过，请重新登录。")
+    client = _StreamFailureClient(wrapped)
 
-    async def updates() -> Any:
-        raise wrapped
-        yield  # pragma: no cover - makes this an async generator
-
-    stream = ResponseStream(updates())
-    recorder = ExchangeRecorder(trace=_trace_stub(), owned=False)
-    recorder.attach_stream(stream)
-
+    stream = client._inner_get_response(messages=[], stream=True, options={})
     caught = asyncio.run(_consume_failing_stream(stream))
 
     assert caught is wrapped
@@ -1069,89 +1142,141 @@ def test_stream_open_http_401_attaches_carrier_via_cleanup_hook() -> None:
     assert append_unified_code("身份验证未通过，请重新登录。", facts).endswith("(S00RA003)")
 
 
-def test_stream_open_http_401_non_owned_trace_is_not_closed() -> None:
-    """The carrier is attached without closing a trace the loop still owns."""
-    from chrys.kernel import ResponseStream
-    from chrys.service.llm.observer import ExchangeRecorder
+def test_stream_failure_with_a_loop_owned_trace_attaches_without_closing_it() -> None:
+    """A loop-handed (non-owned) trace keeps its own ending while the carrier still lands.
 
-    closed: list[str] = []
-    trace = SimpleNamespace(
-        chunk_observed=lambda **_: None,
-        finished=lambda **kwargs: closed.append("finished"),
-        abandon=lambda: closed.append("abandon"),
-    )
-    wrapped = _stream_401("S00RA003", message="身份验证未通过，请重新登录。")
-
-    async def updates() -> Any:
-        raise wrapped
-        yield  # pragma: no cover
-
-    stream = ResponseStream(updates())
-    recorder = ExchangeRecorder(trace=trace, owned=False)
-    recorder.attach_stream(stream)
-    asyncio.run(_consume_failing_stream(stream))
-
-    assert read(wrapped) is not None
-    assert closed == []
-
-
-def test_dropped_stream_cleanup_respects_trace_ownership() -> None:
-    """The cleanup hook's ownership guard: only an owned, abandoned stream is abandoned.
-
-    Drives the real ``_close_dropped_stream`` decision with the stream-state
-    fields it actually reads (``_stream_error`` / ``_abandoned``). This is the
-    regression risk from installing the hook on every stream: a non-owned trace
-    must stay loop-owned on both the success and abandon paths.
+    The loop passes its trace down through ``client_kwargs``; the recorder must
+    never close it (first-close-wins belongs to the loop's unwinding), and the
+    gateway hook must not touch it either. Only the start marker is recorded —
+    the exception still carries the code.
     """
-    from chrys.service.llm.observer import ExchangeRecorder
-
-    def run(*, owned: bool, error: Exception | None, abandoned: bool) -> list[str]:
-        events: list[str] = []
-        trace = SimpleNamespace(
-            chunk_observed=lambda **_: None,
-            finished=lambda **kwargs: events.append("finished"),
-            abandon=lambda: events.append("abandon"),
-        )
-        recorder = ExchangeRecorder(trace=trace, owned=owned)
-        stream = SimpleNamespace(_stream_error=error, _abandoned=abandoned)
-        recorder._close_dropped_stream(stream)
-        return events
-
-    # Success path (no error, no abandon): the hook is inert for both ownerships.
-    assert run(owned=False, error=None, abandoned=False) == []
-    assert run(owned=True, error=None, abandoned=False) == []
-    # Abandoned non-owned: still loop-owned, never abandoned here (the guard added in the fix).
-    assert run(owned=False, error=None, abandoned=True) == []
-    # Abandoned owned: pre-existing behaviour preserved — the exchange is abandoned.
-    assert run(owned=True, error=None, abandoned=True) == ["abandon"]
-
-
-def test_stream_failure_owned_trace_is_still_closed() -> None:
-    """Owned streams keep the pre-change behaviour: a stream failure closes the exchange."""
-    from chrys.foundation.trajectory.event_types import ExchangeOutcome
-    from chrys.kernel import ResponseStream
-    from chrys.service.llm.observer import ExchangeRecorder
-
-    finished: list[ExchangeOutcome] = []
-    outcome_stub = SimpleNamespace(
-        chunk_observed=lambda **_: None,
-        finished=lambda outcome, **kwargs: finished.append(outcome),
-        abandon=lambda: None,
-    )
     wrapped = _stream_401("S00RA003", message="身份验证未通过，请重新登录。")
+    context, sink = _recording_trajectory()
+    client = _StreamFailureClient(wrapped, observer=WireCallObserver())
 
-    async def updates() -> Any:
-        raise wrapped
-        yield  # pragma: no cover
-
-    stream = ResponseStream(updates())
-    recorder = ExchangeRecorder(trace=outcome_stub, owned=True)
-    recorder.attach_stream(stream)
+    stream = client._inner_get_response(
+        messages=[Message("user", ["hi"])],
+        stream=True,
+        options={},
+        **{TRAJECTORY_EXCHANGE_KWARG: ExchangeTrace(context)},
+    )
     caught = asyncio.run(_consume_failing_stream(stream))
 
     assert caught is wrapped
     assert read(wrapped) is not None
-    assert finished == [ExchangeOutcome.ERROR]
+    assert [draft.event_type for draft in sink.drafts] == [EventType.MODEL_EXCHANGE_STARTED]
+
+
+def test_stream_failure_owned_side_call_still_closes_its_exchange() -> None:
+    """An owned (side-call) stream failure closes its own exchange with ERROR, and the carrier lands.
+
+    The upstream recorder hook (owned streams only — restored verbatim by this
+    change) closes the exchange; the gateway hook runs after it, finds the
+    carrier already attached and leaves it alone, so the code is present
+    exactly once with the recorder's own verdict beside it.
+    """
+    from chrys.foundation.trajectory.context import side_call_scope, trajectory_scope
+
+    wrapped = _stream_401("S00RA003", message="身份验证未通过，请重新登录。")
+    context, sink = _recording_trajectory()
+    client = _StreamFailureClient(wrapped, observer=WireCallObserver())
+
+    with trajectory_scope(context), internal_side_call_scope(), side_call_scope(ActorRole.COMPLETER):
+        stream = client._inner_get_response(messages=[Message("user", ["hi"])], stream=True, options={})
+        caught = asyncio.run(_consume_failing_stream(stream))
+
+    assert caught is wrapped
+    assert read(wrapped) is not None
+    assert [draft.event_type for draft in sink.drafts] == [
+        EventType.MODEL_EXCHANGE_STARTED,
+        EventType.MODEL_EXCHANGE_FINISHED,
+    ]
+    assert sink.drafts[-1].payload["outcome"] == ExchangeOutcome.ERROR
+
+
+def test_stream_failure_keeps_an_in_band_carrier() -> None:
+    """A stream error that already carries an in-band carrier keeps it: the first verdict wins."""
+    from chrys.service.aixcoding.gateway_status.carrier import attach
+
+    wrapped = _stream_401("S00RA003", message="身份验证未通过，请重新登录。")
+    in_band = GatewayFailure(status=401, err_code="", trace_id=None, unified_code="S00RA003", retryable=False)
+    attach(wrapped, in_band)
+    client = _StreamFailureClient(wrapped)
+
+    stream = client._inner_get_response(messages=[], stream=True, options={})
+    caught = asyncio.run(_consume_failing_stream(stream))
+
+    assert caught is wrapped
+    assert read(wrapped) is in_band
+
+
+def test_a_succeeding_stream_flows_through_the_hook_unchanged() -> None:
+    """A successful stream keeps its final response: the hook runs at cleanup, reads no error, does nothing.
+
+    The no-attach property is structural — a success leaves ``_stream_error``
+    empty (design §13.3 / §六假设 10) — so this anchor pins the observable half:
+    a hook-carrying success still finalizes into the very same response on the
+    real wire path.
+    """
+    client = _StreamSuccessClient()
+
+    stream = client._inner_get_response(messages=[], stream=True, options={})
+    final = asyncio.run(stream.get_final_response())
+
+    assert [content.text for message in final.messages for content in message.contents] == ["done"]
+
+
+def test_the_stream_hook_ignores_non_stream_objects() -> None:
+    """``install_stream_failure_hook`` accepts only ``ResponseStream``s: anything else is a no-op."""
+    from chrys.service.aixcoding.gateway_status import install_stream_failure_hook
+
+    install_stream_failure_hook(object())
+    install_stream_failure_hook(None)
+    install_stream_failure_hook("not a stream")
+
+
+def test_a_failing_non_stream_response_stays_unhooked() -> None:
+    """A bare client's failing non-stream response stays carrier-free: the hook targets streams only.
+
+    Non-streaming failures report through the recorder's ``failed()``; a client
+    with no trace has no recorder there, and covering that remains design
+    §13.8's recorded non-goal. The pin is that the wire-exit hook never treats
+    an awaitable result as a stream.
+    """
+
+    class _FailingResponseClient(WireClient):
+        model = "test-model"
+
+        def __init__(self, error: BaseException) -> None:
+            super().__init__()
+            self._error = error
+
+        def _send(self, **kwargs: Any) -> Any:
+            error = self._error
+
+            async def response() -> Any:
+                raise error
+
+            return response()
+
+        def _open_stream(self, **kwargs: Any) -> Any:
+            raise AssertionError("only the non-stream path is under test here")
+
+    wrapped = _stream_401("S00RA003", message="身份验证未通过，请重新登录。")
+    client = _FailingResponseClient(wrapped)
+    pending = client._inner_get_response(messages=[], stream=False, options={})
+
+    async def await_response() -> Any:
+        return await pending
+
+    caught: BaseException | None = None
+    try:
+        asyncio.run(await_response())
+    except BaseException as exc:
+        caught = exc
+
+    assert caught is wrapped
+    assert read(wrapped) is None
 
 
 @pytest.mark.parametrize(
@@ -1163,28 +1288,20 @@ def test_stream_failure_owned_trace_is_still_closed() -> None:
     ids=["r-domain-overrides-retryable-status", "non-r-overrides-terminal-status"],
 )
 def test_stream_failure_retryable_follows_carrier(code: str, status: int, gateway_retryable: bool) -> None:
-    """B-2 side effect: a stream failure's retry verdict follows the attached carrier.
+    """The accepted side effect: a stream failure's retry verdict follows the attached carrier.
 
     The exception is wrapped with ``__cause__`` (the client's ``raise … from ex``
     shape), so without the carrier ``classify_error`` would decide from the HTTP
-    status alone — the opposite verdict in both cases below. Once the cleanup
+    status alone — the opposite verdict in both cases below. Once the wire-exit
     hook attaches the carrier, the gateway's prefix verdict wins, matching
     design §13.9.
     """
-    from chrys.kernel import ResponseStream
-    from chrys.service.llm.observer import ExchangeRecorder
-
     wrapped = _stream_failure(code, status=status, message="网关拒绝")
     baseline = classify_error(wrapped)
     assert baseline.retryable is (not gateway_retryable)  # carrier-free verdict is the opposite
 
-    async def updates() -> Any:
-        raise wrapped
-        yield  # pragma: no cover - makes this an async generator
-
-    stream = ResponseStream(updates())
-    recorder = ExchangeRecorder(trace=_trace_stub(), owned=False)
-    recorder.attach_stream(stream)
+    client = _StreamFailureClient(wrapped)
+    stream = client._inner_get_response(messages=[], stream=True, options={})
     caught = asyncio.run(_consume_failing_stream(stream))
 
     assert caught is wrapped
