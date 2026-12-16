@@ -18,18 +18,20 @@
 
 1. **内网网关用 `Bearer` 认证**（责任人 2026-12-14 确认）。网关同时识别 `token` 与
    `Authorization` 两个头，并存时优先 `token`。因此 `token` 头在场时的值是实际凭据。
-2. **`api_key` 只进 `Authorization: Bearer`**：`clients.py:482` 解析 →
-   `:530-538` 传入 `_build_client_stack` → `:565` `sdk_kwargs["api_key"]` → SDK 生成 Bearer。
-   实测报文：`authorization: Bearer 12123`，`token: 未发送`。
-3. **空白 key 时 SDK 不发 `Authorization`**（实测：`authorization = None`，
+2. **`api_key` 只进 SDK 凭据头**：`clients.py:482` 解析 →
+   `:530-538` 传入 `_build_client_stack` → `:565` `sdk_kwargs["api_key"]` → OpenAI 兼容 SDK
+   生成 `Authorization: Bearer`（实测报文：`authorization: Bearer 12123`，`token: 未发送`）；
+   Anthropic SDK 改为裸 `x-api-key: <api_key>` 且**不发 `Authorization`**（2026-12-16 评审实证）。
+3. **空白 key 时 SDK 不发凭据头**（实测：`authorization = None`，
    `'authorization' in headers == False`；keyless 批次 `clients.py:396-398` 用
-   `_empty_openai_api_key_provider` 返回 `""`）。所以**"请求带 `authorization`" ⇔ "该 profile 填了 key"**，
-   hook 层无需回读 profile。
+   `_empty_openai_api_key_provider` 返回 `""`）。所以**"请求带 `Authorization: Bearer`
+   或 `x-api-key`" ⇔ "该 profile 填了 key"**，hook 层无需回读 profile；两者同时存在时以
+   `Authorization: Bearer` 为准。
 4. **未登录时 `token` 头不发送**：`login_token_header_value()` 返回 `""`
    （`auth/__init__.py:69-83`）。所以**"请求带 `token`" ⇔ "当前有登录态"**。
-5. **全仓唯一写 `token` 头的位置**：`wire_client.py:161-162`
+5. **全仓唯一写 `token` 头的位置**：`src/chrys/service/llm/wire_client.py:161-162`
    （`if login_token: headers["token"] = login_token`），取值函数
-   `chrys/kernel/aixcoding/auth/__init__.py:69`（定制路径）。
+   `src/chrys/kernel/aixcoding/auth/__init__.py:69`（定制路径）。
 6. **`stamp()` 先合并 `chat_options.extra_headers`，再用登录值覆盖 `token`**
    （`wire_client.py:144-149` 与 :161-162）；`token` 不在 chrys-managed 名单内，
    故静态 `token` 会被登录值压掉。要翻转优先级必须在其**之后**动手，即 HTTP 拦截层。
@@ -50,19 +52,20 @@
 11. **`httpx.Headers` 覆写语义已实测**：`headers['token'] = v` 就地替换同名（大小写不敏感），
     `headers.get('authorization')` 可取到 SDK 写入的 Bearer 值。
 12. **`token` 头里是"裸凭据"，不带 `Bearer ` 前缀（责任人 2026-12-14 确认）**：
-    登录 token 由 `auth/__init__.py:93` 原样 `.strip()` 返回，`wire_client.py:161-162`
-    原样写入该头；`queue_cancel.py:228` 亦以 `headers={"token": ...}` 发送该值，
+    登录 token 由 `src/chrys/kernel/aixcoding/auth/__init__.py:93` 原样 `.strip()` 返回，
+    `src/chrys/service/llm/wire_client.py:161-162` 原样写入该头；
+    `src/chrys/service/aixcoding/llm_queue/queue_cancel.py:228` 亦以 `headers={"token": ...}` 发送该值，
     且同文件 `:344-348` 以 `sdk.api_key` 的**裸值**兜底当取消凭据（与上述确认一致）。
-    故 D2 写入 `token` 的必须是 `Authorization` 去掉 `Bearer ` 前缀后的裸值，
-    与登录 token 同形；**写入时不得补 `Bearer ` 前缀**。
+    故 D2 写入 `token` 的必须是 `Authorization` 去掉 `Bearer ` 前缀后的裸值（Anthropic
+    的 `x-api-key` 头本身即裸值），与登录 token 同形；**写入时不得补 `Bearer ` 前缀**。
 
 ## 1. 目标与非目标
 
 **目标**（2026-12-16 责任人调整）：模型的请求头 `token` 取值规则——**有自定义 `api_key` 优先取
 `api_key` 对应的值，否则取登录 token**：
 
-1. 内网网关请求带自定义 `api_key`（`authorization` 头在场）时，`token` 头值 = `api_key`
-   裸值，压过登录 token；无论当前是否已登录。
+1. 内网网关请求带自定义 `api_key`（`Authorization: Bearer` 头或 Anthropic 的 `x-api-key`
+   头在场）时，`token` 头值 = `api_key` 裸值，压过登录 token；无论当前是否已登录。
 2. 没有自定义 `api_key`（服务端下发 profile）时，`token` 头维持上游写入的登录 token，
    行为零变化。
 3. 不设未登录限制：移除原「未登录 + 有 `api_key` 拒绝发送」的 gate（原来没有该限制）。
@@ -79,7 +82,7 @@
 
 | 选项 | 做法 | 上游改动 | 评价 |
 |---|---|---|---|
-| **A（采纳）** | 在既有 `request` 钩子里，对"内网网关 + 有 `authorization`"的请求，把 `token` 头值设为 `api_key` | **0 文件** | 位于 `stamp()` 之后，天然压过登录值；复用已安装钩子；所有入口自动覆盖 |
+| **A（采纳）** | 在既有 `request` 钩子里，对"内网网关 + 有凭据头（`Authorization: Bearer` 或 `x-api-key`）"的请求，把 `token` 头值设为 `api_key` | **0 文件** | 位于 `stamp()` 之后，天然压过登录值；复用已安装钩子；所有入口自动覆盖 |
 | B（作废） | `clients.py` 传 `api_key` 给 `RequestHeaders`，`stamp()` 内合并 | 2 文件 `+14/−2` | 语义在请求构建层更"正"，但要 R2 审批、登记、marker、auth 批次 design 重签 |
 
 采纳 A 的理由：改动全在 `src/chrys/service/aixcoding/` 定制路径（零 R2），
@@ -89,11 +92,11 @@
 
 | 选项 | 做法 | 评价 |
 |---|---|---|
-| **替换（采纳）** | `headers['token'] = <裸 key>`，即 `Authorization` 去掉 `Bearer ` 前缀后的值（术语见 §0.12：`token` 头不带前缀，与登录 token 同形） | 无论网关优先 `token` 还是 Bearer，拿到的都是 `api_key`；不依赖"无 `token` 时网关回退 Bearer"这一未验证行为 |
+| **替换（采纳）** | `headers['token'] = <裸 key>`，即 `Authorization` 去掉 `Bearer ` 前缀后的值（Anthropic 为 `x-api-key` 裸值；术语见 §0.12：`token` 头不带前缀，与登录 token 同形） | 无论网关优先 `token` 还是 Bearer，拿到的都是 `api_key`；不依赖"无 `token` 时网关回退 Bearer"这一未验证行为 |
 | 删除 | `del headers['token']` | 只在"网关确认会回退 Bearer"时安全；且丢失 `token` 头可能影响网关侧路由/归因 |
 
 来源日志：detail 记 `token来源=api-key|login`，**不记录值**（对齐
-`queue_cancel.py:337-342` 的 `token来源=请求头|api_key` 手法）。
+`src/chrys/service/aixcoding/llm_queue/queue_cancel.py:337-342` 的 `token来源=请求头|api_key` 手法）。
 
 ### D3 网关认证方式（已确认）
 
@@ -107,15 +110,20 @@
 token 头取值优先级规则。故本决策取代初版 D4 的 gate。
 
 规则只有一条：**内网网关下，有自定义 `api_key` 就把 `token` 设为其裸值，否则沿用登录 token**。
-未登录时照常发送（`Authorization: Bearer <api_key>`，并同样把 `token` 设为该值），
+未登录时照常发送（OpenAI 兼容为 `Authorization: Bearer <api_key>`，Anthropic 为
+`x-api-key: <api_key>`，并同样把 `token` 设为该值），
 不抛「请先登录」——该限制原来没有，不加。网关是已有逻辑、多前端共用，不改。
 
 判据（全部在 hook 内可判定，零 profile 回读）：
 
 ```
-内网网关 && 有 authorization  → 替换 token = api_key（裸值）   （无论是否已登录）
-其余                          → 原样不动                      （服务端 profile 登录 token / 公网 BYOK）
+内网网关 && 有 authorization(Bearer) 或 x-api-key  → 替换 token = api_key（裸值）   （无论是否已登录）
+其余                                              → 原样不动                      （服务端 profile 登录 token / 公网 BYOK）
 ```
+
+取 key 顺序：`Authorization: Bearer` 优先（去掉前缀取裸值）；没有 `Authorization` 时读
+`x-api-key`（值本身即裸 key）。`Authorization` 存在但非 Bearer（如 `Basic`）视为非 profile
+key，不回退 `x-api-key`。
 
 不用 `get_login_session()`：只看请求头即可判定，少一次跨包调用、少一处失败面。
 
@@ -128,7 +136,10 @@ token 头取值优先级规则。故本决策取代初版 D4 的 gate。
 2. catalog 主机：`catalog_base_url()`（`service/aixcoding/models/catalog.py:269-274`，
    已含 `[model_catalog].base_url` 配置覆盖）；
 3. update 主机：`resolve_check_base()`（`service/aixcoding/update/client.py:174`）；
-4. 回环：`localhost` / `127.0.0.1` / `::1`。
+4. 回环：`localhost` / `127.0.0.1` / `::1`。回环名单是**精确匹配**（取自 `urlsplit().hostname`），
+   不含 `127.0.0.0/8` 其他地址（如 `127.0.0.2`）、`0.0.0.0` 或尾随点形式（如 `localhost.`）；
+   这些地址按"非内网"处理（fail-open，不误拦，与改动前表现一致），如需支持请通过
+   `AIXCODING_AUTH_SERVER_URL` / `[model_catalog].base_url` 显式指向该 host。
 
 **局限（须责任人知晓）**：若用户的网关 host 不在上述任一来源里（既非 tier 默认、也未在
 配置里覆盖），会被判为"外部"，凭据策略不生效——此时表现与改动前一致（`api_key` 不生效），
@@ -154,7 +165,8 @@ def apply_credential_policy(request: httpx.Request, *, provider: str) -> None:
 
 1. `if not is_internal_gateway(request.url): return`
 2. `api_key = _bearer_key(request)`（从 `Authorization: Bearer` 取裸值，scheme 大小写不敏感；
-   空则 `return`，即无自定义 key 时保留登录 token）
+   无 `Authorization` 时回退读 `x-api-key` 裸值（Anthropic 路径）；空则 `return`，即无自定义 key
+   时保留登录 token）
 3. `request.headers["token"] = api_key` + detail 日志
 
 所有判定自身失败必须**降级为放行**（记 detail），与既有钩子"元数据失败绝不打断模型调用"

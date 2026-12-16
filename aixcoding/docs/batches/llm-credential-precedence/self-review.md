@@ -36,7 +36,7 @@
 
 - **拒绝异常被吞**：`apply_credential_policy` 的判定阶段在 `suppress(Exception)` 内（fail-open），但拒绝动作 `raise_credential_block` 在抑制块**之外**——初版曾把拒绝放进抑制块导致未登录 BYOK 被静默放行，已自查发现并修正；hook 侧调用置于 `_handle_request` 的 try/except 之外，行为锚定测试断言请求零次到达 transport。
 - **空 host 降级方向**：初版把空/非法 URL 判为内网（误拦），已修正为「非内网→放行」。
-- **token 裸值**：`Authorization: Bearer xxx` 剥离前缀后写入 `token` 头，不带 `Bearer`（design §0.12 / `queue_cancel.py:344-348` 同形先例）。
+- **token 裸值**：`Authorization: Bearer xxx` 剥离前缀后写入 `token` 头，不带 `Bearer`（design §0.12 / `src/chrys/service/aixcoding/llm_queue/queue_cancel.py:344-348` 同形先例）。
 - **SDK 家族错误**：`raise_credential_block` 复用 `_sdk_block_type(provider)` 抛 openai/anthropic 家族错误，避免被 SDK 当网络错误重试。
 
 ### 独立评审执行的核查
@@ -85,3 +85,23 @@
    requirements 背景已补）。
 
 （本地复跑证据见 `verification.md` 2026-12-16 节。）
+
+## 2026-12-16 PR #185 Peer Review 处置（评审人：ypzyfl；裁决 Request changes → 已修复待复审）
+
+评审结论：方向正确、1 个 blocker + 4 个 minor；确认 §⑤ 自审「方案与实现评估」**部分不成立**——
+双 AI 评审与前三轮独立评审均未覆盖 Anthropic SDK 的凭据头形状，T3「多路径分支对称」实际未做。
+处置：
+1. **Blocker-1：Anthropic provider 下策略不生效——已补齐实现**。Anthropic SDK 把 `api_key`
+   放在裸 `x-api-key` 头、不发 `Authorization`，原 `_bearer_key` 只认 Bearer 导致返回空串。
+   现 `_bearer_key` 在无 `Authorization` 时回退读 `x-api-key` 裸值；`Authorization` 存在但非
+   Bearer 不回退。新增单测与 hook 集成测试、test-plan T9，design §0.2/§1/D4/§3.1 同步修正。
+2. **minor-1 文档引用路径**：`design.md` §0.5/§0.12 与 `self-review.md` 的 `queue_cancel.py`
+   引用已补全为 `src/chrys/service/aixcoding/llm_queue/queue_cancel.py`。
+3. **minor-2 测试与 test-plan 对齐**：补 T8（`extra_headers` 静态 token 仍让位）、H4
+   （`test_raw_log_composition.py::test_raw_log_records_credential_rewritten_token`，钩子在
+   raw 日志之前）、H5（既有 `Block` 策略仍拦截）；test-plan 行已标注对应用例。
+4. **minor-3 `_log_degrade` 死代码疑点**：保留外层 fail-open 捕获与 `_log_degrade` 兜底，
+   已补注释说明「helper 内部 suppress；外层捕获作为 fail-open 网，防 helper 未来改实现时漏兜」，
+   现有 `test_broken_judgement_fails_open`（monkeypatch `is_internal_gateway` 抛错）依赖该路径。
+5. **minor-4 回环归一化边界**：design D5 已写明回环为精确匹配，不含 `127.0.0.0/8` 其他地址、
+   `0.0.0.0`、尾随点形式；方向 fail-open（与改动前一致）。

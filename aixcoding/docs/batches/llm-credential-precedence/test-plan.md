@@ -14,6 +14,7 @@
 | T6 | 公网 host + 有 `authorization` + 有 `token` | 原样，不改写 | 同上 |
 | T7 | `authorization` 为其他 scheme / 空值 | 视为无 key，原样；另含小写 `bearer <key>` 仍能剥离出裸 key（scheme 大小写不敏感） | 同上 |
 | T8 | `token` 已在 `chat_options.extra_headers` 由用户写死 | 内网 + 有 auth 时仍被替换为 `api_key`（登录值/静态值都让位） | 同上 |
+| T9 | Anthropic provider：内网 host + 仅带 `x-api-key`（无 `authorization`）+ 有/无 `token` | `token` 值 == `x-api-key` 裸值；`x-api-key` 不变；公网 Anthropic 不改写；`authorization` 与 `x-api-key` 并存时以 Bearer 值优先；非 Bearer `authorization` 不回退 `x-api-key` | `test_credential_policy.py`（单测 + hook 集成） |
 
 ## 二、内网判定（`is_internal_gateway`）
 
@@ -34,8 +35,8 @@
 | H1 | `httpx.MockTransport` 走真实 `build_http_hooks`：内网 + auth + token | MockTransport 收到的 `token` == key |
 | H2 | 同上：内网 + auth、无 token（未登录） | 请求照常发出，MockTransport 收到的 `token` == key（2026-12-16 调整） |
 | H3 | 公网 profile | 头不被改写 |
-| H4 | 钩子顺序 | 凭据改写发生在 `raw_http_log` 之前，日志记录最终头 |
-| H5 | `allow_headers`/`Block` 既有策略路径 | 不回归（`gateway_status` 观察器照常工作） |
+| H4 | 钩子顺序 | 凭据改写发生在 `raw_http_log` 之前，日志记录最终头（`test_raw_log_composition.py::test_raw_log_records_credential_rewritten_token`） |
+| H5 | `allow_headers`/`Block` 既有策略路径 | 不回归：`Block` 仍拦截请求不触达 transport（`test_credential_policy.py::test_hook_existing_block_policy_still_blocks_with_credential_policy`）；`allow_headers` 既有策略路径由 `test_block.py` / 策略单测覆盖 |
 
 ## 四、降级（R9：元数据失败绝不打断模型调用）
 

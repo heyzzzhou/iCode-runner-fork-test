@@ -3,12 +3,13 @@
 """Custom-``api_key`` credential precedence for the internal model gateway.
 
 The gateway authenticates with ``Bearer`` but prefers the ``token`` header when both are
-present. A custom profile's ``api_key`` only reaches ``Authorization: Bearer``, so while
-logged in the login token wins and the custom key never takes effect. This module runs at
-the HTTP interception layer (after upstream ``stamp()``) so the ``token`` header carries
+present. A custom profile's ``api_key`` only reaches the SDK credential header
+(``Authorization: Bearer`` for OpenAI-compatible providers, ``x-api-key`` for Anthropic), so
+while logged in the login token wins and the custom key never takes effect. This module runs
+at the HTTP interception layer (after upstream ``stamp()``) so the ``token`` header carries
 the custom key when present, otherwise the login token already stamped upstream:
 
-- internal gateway + ``authorization`` -> replace ``token`` with the bare key;
+- internal gateway + ``authorization``/``x-api-key`` -> replace ``token`` with the bare key;
 - everything else -> leave untouched (server profile login token / public BYOK).
 
 Every judgement fails open (detail log only); this module never blocks a request.
@@ -85,28 +86,34 @@ def is_internal_gateway(url: str | httpx.URL) -> bool:
 
 
 def _bearer_key(request: httpx.Request) -> str:
-    """Return the bare API key from an ``Authorization: Bearer`` header, or '' if absent.
+    """Return the bare API key from ``Authorization: Bearer`` or ``x-api-key``, or '' if absent.
 
-    A present ``authorization`` header is equivalent to "this profile has a key": the SDK
-    omits the header for a blank key. Scheme matching is case-insensitive.
+    OpenAI-compatible SDKs put the profile key into ``Authorization: Bearer``; the Anthropic
+    SDK sends the same key as a bare ``x-api-key`` header and no ``Authorization``. A present
+    header of either shape is equivalent to "this profile has a key": the SDK omits the header
+    for a blank key. When both are present, ``Authorization: Bearer`` wins; a non-Bearer
+    ``Authorization`` is not a profile key and does not fall back to ``x-api-key``.
     """
     with suppress(Exception):
         authorization = request.headers.get("authorization", "")
-        scheme, _, token = authorization.partition(" ")
-        if scheme.lower() != "bearer":
-            return ""
-        return token.strip()
+        if authorization:
+            scheme, _, token = authorization.partition(" ")
+            if scheme.lower() != "bearer":
+                return ""
+            return token.strip()
+        return request.headers.get("x-api-key", "").strip()
     return ""
 
 
 def apply_credential_policy(request: httpx.Request, *, provider: str) -> None:
     """Give an internal gateway request's custom ``api_key`` precedence in the ``token`` header.
 
-    A present ``authorization`` means the profile configured an ``api_key``; otherwise the
-    login token already stamped by the upstream wire client stays. Any failure degrades to
-    pass-through with a detail log.
+    A present ``authorization`` (Bearer) or ``x-api-key`` means the profile configured an
+    ``api_key``; otherwise the login token already stamped by the upstream wire client stays.
+    Any failure degrades to pass-through with a detail log.
     """
     # Judgement phase: any failure degrades to pass-through, detail log only.
+    # The helpers suppress internally; the outer catch stays as a fail-open net if one stops doing so.
     try:
         if not is_internal_gateway(request.url):
             return

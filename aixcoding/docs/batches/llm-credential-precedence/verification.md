@@ -133,3 +133,25 @@ Format **650 files already formatted**；`check_docs --closure` **OK**；`check_
 （零上游 diff）；`aixcoding/mock/` 相对 HEAD 零 diff。design 头部确认日期由责任人更新为
 2026-12-16；按 `DEVELOPMENT.md:106` R10 分档（仅 R2 清单变更须重签，本批 R2 清单未变、零上游）
 正文修改无需重签，评审 design 重签 blocker 已撤回。
+
+## 2026-12-16 PR #185 Peer Review 修复复验
+
+Peer Review（Request changes：1 blocker + 4 minor）处置后：补齐 Anthropic `x-api-key` 凭据通道
+（blocker-1）、补 T8/H4/H5 测试、补全文档引用路径与 D5 回环精确匹配说明、为 `_log_degrade`
+外层 fail-open 兜底加保留理由注释。
+
+```sh
+uv run pytest aixcoding/tests/llm_call_interception/test_credential_policy.py aixcoding/tests/llm_call_interception/test_raw_log_composition.py aixcoding/tests/mock/test_model_catalog_server.py -q -n 0 -p no:cacheprovider
+uv run ruff check --no-fix aixcoding/ src/chrys/app/aixcoding src/chrys/orchestration/aixcoding src/chrys/service/aixcoding src/chrys/kernel/aixcoding
+uv run ruff format --check aixcoding/ src/chrys/app/aixcoding src/chrys/orchestration/aixcoding src/chrys/service/aixcoding src/chrys/kernel/aixcoding
+uv run python aixcoding/tools/check_docs.py --closure
+uv run python aixcoding/tools/check_r2_diff.py --base "$(git merge-base origin/main_iCode HEAD)"
+uv run python aixcoding/tools/gen_customizations.py --strict
+uv run ty check --error-on-warning --python-platform darwin src/chrys/service/aixcoding
+uv run python -m compileall -q src/chrys/service/aixcoding
+```
+
+结果：目标测试 + raw 日志测试 + mock 契约测试 **74 passed, 2 skipped**（其中凭据优先级与
+raw 日志 49 passed）；Ruff **All checks passed**；Format **650 files already formatted**；
+`check_docs --closure` **OK**；`check_r2_diff` **OK**（零上游 diff）；
+`gen_customizations --strict` **OK**；`ty`（darwin）**All checks passed**；`compileall` OK。

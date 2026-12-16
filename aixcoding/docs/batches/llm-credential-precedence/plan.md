@@ -9,7 +9,9 @@
 否则取登录 token」；去掉未登录发送限制（原来没有的限制不加）。代码/测试/文档已同步，
 `interceptor.py` 不再新增函数（回退 `raise_credential_block`）。独立评审唯一保留的 blocker
 （mock 明文日志）已回退处置（mock 相对 HEAD 零 diff）；design 重签项经复审撤回（按 R10 分档
-R2 清单未变无需重签，头部确认日期由责任人更新为 2026-12-16）。详见 `verification.md` 2026-12-16 节。
+R2 清单未变无需重签，头部确认日期由责任人更新为 2026-12-16）。
+**PR #185 Peer Review 后修复**：补齐 Anthropic `x-api-key` 凭据通道（blocker-1）、补 T8/H4/H5
+测试、文档引用路径与 D5 回环边界说明、`_log_degrade` 保留理由注释。详见 `verification.md` 2026-12-16 PR 评审修复节。
 
 **2026-12-14 实施完成（路线 A，零上游改动）**：design 已签认；源码、测试、文档六件均已落盘，
 分支 `fix/llm-credential-precedence`。目标测试 33 passed、完整定制套件 1770 passed

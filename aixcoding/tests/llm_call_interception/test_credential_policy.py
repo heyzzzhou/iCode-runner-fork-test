@@ -9,7 +9,7 @@ import logging
 import httpx
 import pytest
 
-from chrys.service.aixcoding.llm_call_interception import credential_policy
+from chrys.service.aixcoding.llm_call_interception import Block, credential_policy
 from chrys.service.aixcoding.llm_call_interception.credential_policy import (
     _bearer_key,
     apply_credential_policy,
@@ -139,6 +139,21 @@ def test_bearer_key_extracts_bare_value(authorization: str, expected: str) -> No
     assert _bearer_key(request) == expected
 
 
+@pytest.mark.parametrize(
+    ("headers", "expected"),
+    [
+        ({"x-api-key": "anthropic-key"}, "anthropic-key"),
+        ({"x-api-key": "  anthropic-key  "}, "anthropic-key"),
+        ({"authorization": "Bearer bearer-key", "x-api-key": "anthropic-key"}, "bearer-key"),
+        ({"authorization": "Basic abc123", "x-api-key": "anthropic-key"}, ""),
+        ({"x-api-key": ""}, ""),
+    ],
+)
+def test_api_key_header_extracts_anthropic_bare_key(headers: dict[str, str], expected: str) -> None:
+    request = httpx.Request("POST", _INTERNAL, headers=headers)
+    assert _bearer_key(request) == expected
+
+
 # --- apply_credential_policy: decision matrix ------------------------------
 
 
@@ -162,6 +177,47 @@ def test_internal_server_profile_login_token_left_untouched() -> None:
     request = httpx.Request("POST", _INTERNAL, headers={"token": "login-token"})
     apply_credential_policy(request, provider="openai")
     assert request.headers["token"] == "login-token"
+
+
+def test_internal_anthropic_x_api_key_replaces_token() -> None:
+    """Anthropic SDK sends api_key as bare x-api-key, not Authorization: Bearer."""
+    request = httpx.Request("POST", _INTERNAL, headers={"x-api-key": "custom-key", "token": "login-token"})
+    apply_credential_policy(request, provider="anthropic")
+    assert request.headers["token"] == "custom-key"
+    assert request.headers["x-api-key"] == "custom-key"
+    assert "authorization" not in request.headers
+
+
+def test_internal_anthropic_no_login_x_api_key_sets_token() -> None:
+    request = httpx.Request("POST", _INTERNAL, headers={"x-api-key": "custom-key"})
+    apply_credential_policy(request, provider="anthropic")
+    assert request.headers["token"] == "custom-key"
+    assert request.headers["x-api-key"] == "custom-key"
+
+
+def test_internal_anthropic_without_key_leaves_login_token() -> None:
+    request = httpx.Request("POST", _INTERNAL, headers={"token": "login-token"})
+    apply_credential_policy(request, provider="anthropic")
+    assert request.headers["token"] == "login-token"
+
+
+def test_public_anthropic_x_api_key_is_not_rewritten() -> None:
+    request = httpx.Request("POST", _PUBLIC, headers={"x-api-key": "byok-key"})
+    apply_credential_policy(request, provider="anthropic")
+    assert "token" not in request.headers
+    assert request.headers["x-api-key"] == "byok-key"
+
+
+def test_static_extra_headers_token_is_replaced_by_custom_api_key() -> None:
+    """T8: a static token from chat_options.extra_headers still yields to the custom key."""
+    request = httpx.Request(
+        "POST",
+        _INTERNAL,
+        headers={"authorization": "Bearer custom-key", "token": "static-extra-header-token"},
+    )
+    apply_credential_policy(request, provider="openai")
+    assert request.headers["token"] == "custom-key"
+    assert request.headers["authorization"] == "Bearer custom-key"
 
 
 def test_internal_no_headers_left_untouched() -> None:
@@ -350,3 +406,49 @@ async def test_hook_with_policy_still_installs_custom_key_into_token() -> None:
             json={"model": "model-test"},
         )
     assert seen[0]["token"] == "custom-key"
+
+
+async def test_hook_anthropic_x_api_key_reaches_transport_with_token() -> None:
+    seen: list[httpx.Headers] = []
+
+    async def handle(request: httpx.Request) -> httpx.Response:
+        seen.append(request.headers)
+        return httpx.Response(200, json={})
+
+    hooks = build_http_hooks(provider="anthropic", model="model-test")
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handle), event_hooks=hooks) as client:
+        await client.post(
+            _INTERNAL,
+            headers={"x-api-key": "custom-key", "token": "login-token"},
+            json={"model": "model-test"},
+        )
+    assert seen[0]["token"] == "custom-key"
+    assert seen[0]["x-api-key"] == "custom-key"
+    assert "authorization" not in seen[0]
+
+
+async def test_hook_existing_block_policy_still_blocks_with_credential_policy() -> None:
+    """H5: the credential rewrite must not weaken an existing Block policy."""
+
+    class BlockPolicy:
+        async def before_request(self, context, headers, body):
+            return Block("blocked by policy")
+
+    set_http_policy(BlockPolicy())
+    reached = 0
+
+    async def handle(request: httpx.Request) -> httpx.Response:
+        nonlocal reached
+        reached += 1
+        return httpx.Response(200, json={})
+
+    hooks = build_http_hooks(provider="openai", model="model-test")
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handle), event_hooks=hooks) as client:
+        with pytest.raises(Exception) as caught:
+            await client.post(
+                _INTERNAL,
+                headers={"authorization": "Bearer custom-key", "token": "login-token"},
+                json={"model": "model-test"},
+            )
+    assert reached == 0
+    assert "AIxCoding blocked the model HTTP call." in str(caught.value)
