@@ -190,6 +190,41 @@ if (!$redirected) { throw 'Accepted directory junction' }
     )
 
 
+def test_repair_releases_runtime_probes_before_moving(tmp_path: Path) -> None:
+    exercise_windows_helper(
+        tmp_path,
+        r"""
+$base = "$env:LOCALAPPDATA\pyapp"
+$root = "$base\data\chrys\17758\0.38.0"
+$py = "$root\python"
+$null = New-Item -ItemType File -Path "$base\cache\locks\installation-chrys-17758-0.38.0" -Force
+foreach ($layout in 'hardlink','copy') {
+    $null = New-Item -ItemType Directory -Path $py
+    Set-Content "$py\pythonw.exe" 'runtime'
+    Set-Content "$py\python314.dll" 'library'
+    if ($layout -eq 'hardlink') {
+        $null = New-Item -ItemType HardLink -Path "$py\chrys-runtimew.exe" -Target "$py\pythonw.exe"
+    } else {
+        Copy-Item -LiteralPath "$py\pythonw.exe" -Destination "$py\chrys-runtimew.exe"
+    }
+    $held = [IO.File]::Open("$py\python314.dll", 'Open', 'Read', 'Read')
+    $blocked = $false
+    try {
+        try { Move-BrokenRuntime '17758' '0.38.0' } catch [IO.IOException] {
+            $blocked = $_.Exception.GetBaseException().Message.Contains('python314.dll')
+            if (!$blocked) { throw }
+        }
+        if (!$blocked -or !(Test-Path "$py\pythonw.exe")) { throw "Moved occupied $layout runtime" }
+    } finally { $held.Dispose() }
+    $backup = Move-BrokenRuntime '17758' '0.38.0'
+    if ((Test-Path $root) -or (Get-Content "$backup\python\pythonw.exe") -ne 'runtime' -or
+        (Get-Content "$backup\python\chrys-runtimew.exe") -ne 'runtime' -or
+        (Get-Content "$backup\python\python314.dll") -ne 'library') { throw "Incomplete $layout backup" }
+}
+""",
+    )
+
+
 def test_uninstall_ownership(tmp_path: Path) -> None:
     assert "AppId=AIxCoding.CLI.User" in SETUP
     assert "Uninstallable=yes" in SETUP

@@ -104,7 +104,6 @@ function Move-BrokenRuntime([string]$Id, [string]$Version) {
     Assert-LocalPath $backups
     # Open the existing PyApp lock exclusively. Refuse unknown layouts and concurrent extraction.
     $guard = [IO.File]::Open($lock, 'Open', 'ReadWrite', 'None')
-    $handles = @()
     try {
         Assert-LocalPath "$root\python\python.exe"
         if (!(Test-Path -LiteralPath $root -PathType Container) -or (Test-Path -LiteralPath "$root\python\python.exe")) {
@@ -114,7 +113,9 @@ function Move-BrokenRuntime([string]$Id, [string]$Version) {
             $file = "$root\python\$name"
             Assert-LocalPath $file
             if (Test-Path -LiteralPath $file) {
-                $handles += [IO.File]::Open($file, 'Open', 'ReadWrite', 'Delete')
+                # Aliases can share a file. Release each probe before opening the next
+                # name or moving the directory. The PyApp lock stays held throughout.
+                [IO.File]::Open($file, 'Open', 'ReadWrite', 'Delete').Dispose()
             }
         }
         $null = [IO.Directory]::CreateDirectory($backups)
@@ -122,7 +123,6 @@ function Move-BrokenRuntime([string]$Id, [string]$Version) {
         [IO.Directory]::Move($root, $backup)
         return $backup
     } finally {
-        foreach ($handle in $handles) { $handle.Dispose() }
         $guard.Dispose()
     }
 }

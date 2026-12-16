@@ -1,5 +1,17 @@
 # Windows 单版本安装与卸载验证记录
 
+## 2026-12-16 S2 硬链接修复与真实向导复测
+
+在 Windows x86_64 临时标准用户下验证 v0.35.4 应用和本次修复后的 Setup。x64 安装器 SHA-256 为 `312FFAAADFDD2493583F6726950B2C58E0A969B5AAE693E2EB97B64B63B2240C`。仅将测试进程的代理指向不可用端口，未断开主机网络。ARM64 完成编译，仍需原生验收。
+
+1. 首装后跨目录执行 `aixcoding-cli --version` 返回 0.35.4。核对安装文件摘要、开始菜单快捷方式目标和卸载登记。
+2. 仅重命名当前版本的 python.exe、chrys-runtime.exe。保留两个 DLL，用 fsutil 确认 pythonw.exe 与 chrys-runtimew.exe 为同一文件的两个硬链接。原脚本在这一场景两次报告 pythonw.exe 占用。
+3. 真实向导中选择否，辅助脚本报告 42，取消退出后 Setup 返回 7。日志记录 repair declined，未重试，两份原文件摘要不变。
+4. 保持现场再次安装并选择是。日志依次出现 os error 2、repair approved、repair backup、一次 retry exit=0、verification successful 和 installation completed。Setup 返回 0。仅一份备份，备份与重建的两个命令均与原件摘要一致。CLI 跨目录返回 0.35.4。
+5. 调用注册表中登记的卸载程序静默卸载，返回 0。卸载项、命令、快捷方式、清单和新增 PATH 项均移除，备份保留。随后清理测试账号和配置文件。
+
+新增 `test_repair_releases_runtime_probes_before_moving` 在修复前复现 pythonw.exe 占用，修复后验证硬链接与独立副本均可备份，真实占用的 python314.dll 仍会阻止移动。Windows Setup 定向套件 6 项通过。定制回归 1735 通过、58 跳过、23 失败，与 e82a7df3 的已复现失败节点集合一致。上游 Smart Test 选中 0 项。
+
 ## 设计阶段基线核对
 
 2026-12-15 在 D:\python\iCode 读取提交 825bf613221e，排除未提交实验对判断的影响。
