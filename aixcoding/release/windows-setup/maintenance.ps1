@@ -38,6 +38,45 @@ function Assert-LocalPath([string]$Path, [string]$BasePath = $env:LOCALAPPDATA) 
     }
 }
 
+function Get-LegacyInstallHash([string]$Bin, [string]$PayloadHash, [string]$ManagedHash) {
+    $files = @("$Bin\chrys.exe", "$Bin\aixcoding-cli.exe")
+    $allowed = $files | ForEach-Object { $_.Substring(2) }
+    $hashes = @()
+    foreach ($file in $files) {
+        Assert-LocalPath $file
+        if (!(Test-Path -LiteralPath $file)) { continue }
+        # Native install writes in place, so even a known hash needs the link check.
+        $links = @(& "$env:SystemRoot\System32\fsutil.exe" hardlink list $file)
+        if ($LASTEXITCODE -ne 0 -or !$links.Count -or ($links | Where-Object { $_ -notin $allowed })) {
+            throw "Cannot safely overwrite shared command: $file. Use the original installer."
+        }
+        $hashes += Get-FileSha256 $file
+    }
+    if (!$hashes.Count) { return }
+    if ($hashes.Count -ne 2 -or $hashes[0] -ne $hashes[1]) {
+        throw "Incomplete or mismatched commands in $Bin. Repair with the original installer or contact support."
+    }
+    if ($hashes[0] -eq $PayloadHash -or $hashes[0] -eq $ManagedHash) { return }
+
+    # Old offline installs have no manifest. Inspect the pair without running either program.
+    if (!$ManagedHash) {
+        $stream = [IO.File]::OpenRead($files[0])
+        try {
+            $bytes = New-Object byte[] ([Math]::Min($stream.Length, 4MB))
+            $count = $stream.Read($bytes, 0, $bytes.Length)
+            $header = [Text.Encoding]::ASCII.GetString($bytes, 0, $count)
+            $pe = if ($count -ge 64) { [BitConverter]::ToInt32($bytes, 60) } else { 0 }
+            if ($header.StartsWith('MZ') -and $pe -ge 64 -and $pe -le ($count - 6) -and
+                [BitConverter]::ToUInt32($bytes, $pe) -eq 0x4550 -and
+                [BitConverter]::ToUInt16($bytes, $pe + 4) -in @(0x8664, 0xAA64) -and
+                $header.Contains('PYAPP') -and $header.Contains('chrys-runtime.exe')) {
+                return $hashes[0]
+            }
+        } finally { $stream.Dispose() }
+    }
+    throw "Cannot verify existing commands in $Bin. Use the original installer or contact support."
+}
+
 function Get-RepairId([string]$Message, [string]$Version) {
     if ($env:PYAPP_INSTALL_DIR_CHRYS) { return }
     $prefix = [regex]::Escape("$env:LOCALAPPDATA\pyapp\data\chrys\")

@@ -3,6 +3,7 @@ param(
     [Parameter(Mandatory)][string]$ExpectedVersion,
     [Parameter(Mandatory)][string]$ErrorFile,
     [Parameter(Mandatory)][string]$LogFile,
+    [switch]$ConfirmLegacy,
     [switch]$Repair
 )
 $ErrorActionPreference = 'Stop'
@@ -59,21 +60,15 @@ try {
     $hash = Get-FileSha256 $Payload
     $pending = "$env:LOCALAPPDATA\chrys\setup\pending-path"
     Assert-LocalPath $pending
+    $managedHash = ''
     if (Test-Path -LiteralPath $manifest) {
         $previous = [IO.File]::ReadAllText($manifest) | ConvertFrom-Json
+        if ($previous.hash -isnot [string] -or $previous.hash -notmatch '^[0-9a-f]{64}\z' -or
+            $previous.pathAdded -isnot [bool]) { throw 'Invalid Setup ownership record. Contact support.' }
+        $managedHash = $previous.hash
         $pathAdded = $pathAdded -or ($previous.pathAdded -is [bool] -and $previous.pathAdded)
     }
-    foreach ($file in @("$bin\chrys.exe", $installed)) {
-        if (!(Test-Path -LiteralPath $file)) { continue }
-        $existing = Get-FileSha256 $file
-        if ($existing -ne $hash -and $existing -ne $previous.hash) { throw "Unmanaged command: $file" }
-        # Native install writes chrys.exe in place. Reject any link outside the two known names.
-        $links = @(& "$env:SystemRoot\System32\fsutil.exe" hardlink list $file)
-        $allowed = @("$bin\chrys.exe".Substring(2), $installed.Substring(2))
-        if ($LASTEXITCODE -ne 0 -or !$links.Count -or ($links | Where-Object { $_ -notin $allowed })) {
-            throw "Cannot safely overwrite shared command: $file"
-        }
-    }
+    $legacy = Get-LegacyInstallHash $bin $hash $managedHash
     if ((Test-Path -LiteralPath $pending) -and (Test-Path -LiteralPath $installed) -and
         [IO.File]::ReadAllText($pending) -eq $hash -and (Get-FileSha256 $installed) -eq $hash) {
         $pathAdded = $true
@@ -85,6 +80,15 @@ try {
     $shortcut = $shell.CreateShortcut($path)
     if ((Test-Path -LiteralPath $path) -and $shortcut.TargetPath -ne $installed) {
         throw "Start menu shortcut already belongs to another application: $path"
+    }
+    if ($ConfirmLegacy) {
+        if (!$legacy -or $legacy -ne [IO.File]::ReadAllText("$ErrorFile.legacy")) {
+            throw 'Existing commands changed since confirmation. Restart Setup.'
+        }
+    } elseif ($legacy) {
+        [IO.File]::WriteAllText("$ErrorFile.legacy", $legacy)
+        $script:failureCode = 43
+        throw 'An older CLI requires confirmation. Run Setup interactively to replace it.'
     }
 
     if ($Repair) {

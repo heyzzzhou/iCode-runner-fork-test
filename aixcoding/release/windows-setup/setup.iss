@@ -123,6 +123,18 @@ begin
     Stage := 'install';
     DeleteFile(MessageFile);
     Code := PowerShell(Verifier, Params);
+    if (Code = 43) and not WizardSilent then
+    begin
+      if MsgBox('An earlier AIxCoding CLI installation was detected in ' +
+          ExpandConstant('{localappdata}\chrys\bin') + '.' + #13#10 +
+          'Replace the existing CLI commands and register Windows uninstall? Your settings and sessions will be kept.',
+          mbConfirmation, MB_YESNO or MB_DEFBUTTON2) <> IDYES then
+        RaiseException('Replacement cancelled. Existing CLI commands were kept.');
+      RecordEvent('existing CLI replacement approved');
+      Params := Params + ' -ConfirmLegacy';
+      DeleteFile(MessageFile);
+      Code := PowerShell(Verifier, Params);
+    end;
     if (Code = 42) and not WizardSilent and not RepairAttempted then
     begin
       if MsgBox('The local PyApp runtime is missing python.exe.' + #13#10 +
