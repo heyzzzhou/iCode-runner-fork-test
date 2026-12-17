@@ -237,11 +237,19 @@ class WireClient(ChatTelemetryLayer, BaseChatClient):
             raise
         metadata = self._request_headers
         default_role = metadata.request_role if metadata is not None else None
-        return call.observe(
+        observed = call.observe(
             result,
             request_role=role_override if isinstance(role_override, RequestRole) else default_role,
             request_scope=metadata.request_scope if metadata is not None else None,
         )
+        # AIxCoding gateway status v2: a failed stream carries the gateway code, with or without a trace (src/chrys/service/aixcoding/gateway_status)
+        try:
+            from chrys.service.aixcoding.gateway_status import install_stream_failure_hook
+
+            install_stream_failure_hook(observed)
+        except Exception:
+            pass
+        return observed
 
     def _dispatch(
         self,

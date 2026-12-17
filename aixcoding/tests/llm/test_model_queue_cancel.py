@@ -21,6 +21,7 @@ from typing import Any
 
 import httpx
 import pytest
+from aixcoding.tests.llm.conftest import wait_until
 
 from chrys.foundation.util.chrys_headers import REQUEST_ATTEMPT_ID_HEADER
 
@@ -87,11 +88,17 @@ async def _drain(client: Any) -> BaseException | None:
     return None
 
 
-def _with_transport(transport: httpx.AsyncBaseTransport, http_kwargs_seen: list[Any] | None = None) -> Any:
+def _with_transport(
+    transport: httpx.AsyncBaseTransport,
+    http_kwargs_seen: list[Any] | None = None,
+    trackers_seen: list[Any] | None = None,
+) -> Any:
     """The production tracker factory, with the cancel call routed to *transport*.
 
     *http_kwargs_seen*, when given, records what the production call passed for
-    the cancel's transport posture (design v1.6).
+    the cancel's transport posture (design v1.6). *trackers_seen*, when given,
+    records the tracker the factory armed, so a test can synchronize on the
+    tracker's state instead of a wall-clock guess.
     """
     import chrys.service.aixcoding.llm_queue as package
 
@@ -100,7 +107,10 @@ def _with_transport(transport: httpx.AsyncBaseTransport, http_kwargs_seen: list[
     def tracked(request: httpx.Request, *, model: str, sdk: Any, http_kwargs: Any = None) -> Any:
         if http_kwargs_seen is not None:
             http_kwargs_seen.append(http_kwargs)
-        return real(request, model=model, sdk=sdk, transport=transport, http_kwargs=http_kwargs)
+        tracker = real(request, model=model, sdk=sdk, transport=transport, http_kwargs=http_kwargs)
+        if trackers_seen is not None and tracker is not None:
+            trackers_seen.append(tracker)
+        return tracker
 
     return tracked
 
@@ -549,6 +559,7 @@ async def test_cancelled_task_while_queued_sends_cancel(monkeypatch: pytest.Monk
     from chrys.service.profiles.models.schema import ModelProfile
 
     cancels: list[httpx.Request] = []
+    trackers: list[Any] = []
 
     async def cancel_handler(request: httpx.Request) -> httpx.Response:
         cancels.append(request)
@@ -556,7 +567,7 @@ async def test_cancelled_task_while_queued_sends_cancel(monkeypatch: pytest.Monk
 
     monkeypatch.setattr(
         "chrys.service.aixcoding.llm_queue.track_queue_request",
-        _with_transport(httpx.MockTransport(cancel_handler)),
+        _with_transport(httpx.MockTransport(cancel_handler), trackers_seen=trackers),
     )
 
     async def handler(request: httpx.Request) -> httpx.Response:
@@ -583,15 +594,17 @@ async def test_cancelled_task_while_queued_sends_cancel(monkeypatch: pytest.Monk
             pass
 
     task = asyncio.create_task(consume())
-    await asyncio.sleep(0.5)  # the queue frame has been absorbed by now
+    # ``cancel_on_close`` judges ``queued`` once, at close, so the cancel fires
+    # only when the queue frame was absorbed before this very cancel: wait on
+    # the tracker's state, not on a wall-clock guess — a loaded runner can
+    # starve the loop past any fixed sleep (PR #186's Ubuntu CI red).
+    assert await wait_until(lambda: bool(trackers) and trackers[0].queued), "the queue frame was never absorbed"
     task.cancel()
     with pytest.raises(asyncio.CancelledError):
         await task
 
-    for _ in range(40):  # the shielded cancel runs on after the task is cancelled
-        if cancels:
-            break
-        await asyncio.sleep(0.05)
+    # The shielded cancel runs on after the task is cancelled.
+    assert await wait_until(lambda: bool(cancels)), "the shielded cancel never fired after the task died"
     await client.aclose()
 
     assert len(cancels) == 1

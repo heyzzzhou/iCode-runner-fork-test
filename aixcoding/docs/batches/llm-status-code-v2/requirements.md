@@ -139,3 +139,38 @@
 3. 未包装输入的行为零变化：既有回归用例全绿（`aixcoding/tests/llm` 286 例基线不回归）。
 4. 差异面只落在 `src/chrys/service/aixcoding/**` 与 `aixcoding/tests/**`。
 5. 遍历健壮性：单个节点属性抛异常时被跳过；整条链无法遍历时不得用新异常顶替原始失败。
+
+## 9. 流式建流失败的带外追码（2026-12-16）
+
+### 9.1 背景与问题
+
+主对话的**流式**请求（`stream:true`）在建流阶段收到真实 HTTP 401（响应头 `x-csas-status-code: S00RA003`，
+body 为 contract B），TUI 展示了网关文案但未追加 `(S00RA003)`。既有带外挂载只覆盖非流式失败，流式失败未纳入。
+
+### 9.2 目标
+
+1. 流式请求在建流阶段（SDK 抛 `APIStatusError`、被包成 `ChatClientException`）失败时，仍能沿响应头挂上 carrier，
+   `failure_facts().unified_code` 拿到 8 位码，TUI 追加 `(S00…)`；挂载**不依赖轨迹 trace 存在**
+   （无 trace 的裸客户端同样挂上，方案切换后新增的覆盖面）。
+2. 不改变 trace 所有权：挂载经 wire 出口独立完成，non-owned 流的失败只挂 carrier，不关闭/abandon 由 loop
+   持有的 trace；owned 流失败保持上游原状（经 `failed()` 挂 carrier 并以 ERROR 关闭 exchange）。
+3. 码表、识别门槛与非流式行为逐字不变；流式失败挂上 carrier 后，其 `retryable` 由 `classify_error` 读取并覆盖
+   `transient`，ACP `failure_fields` 的 `errorCode` / `retryable` 与挂载 detail 日志首次在流式主路径生效。
+   这是责任人 2026-12-10 确认的「R 域不重试、其余重试」统一规则贯通至流式路径，已在确认意见⑫明确接受、
+   ⑬沿用（含「排队重复/取消/正在执行/未找到」等非 R 码今后按该规则重试）；详见 design §13.9。
+
+### 9.3 验收标准
+
+1. 真实 `APIStatusError`（响应头 `S00RA003`）→ `ChatClientException` → 真实 `ResponseStream`（生成器抛错）→
+   经真实 `WireClient._inner_get_response`（无 observer 的裸客户端），消费流后冒出的异常带 carrier，
+   `failure_facts().unified_code == "S00RA003"`，TUI 追码文本含 `(S00RA003)`。
+2. 同一失败在 loop 下传 trace（non-owned）时，carrier 照常挂上，trace 仅记 STARTED marker
+   （`finished` / `abandon` 均不发生）。
+3. 既有网关测试（148 例）、定制 llm 全量（305 例）、上游 wire_client/observer 镜像（48 例）零回归；
+   owned 流失败经 `failed()` 关闭 exchange 的上游原状行为由定向用例锚定。
+4. 真实 `ResponseStream` 建流失败（带 `__cause__` 的包装异常）经 wire 出口挂上 carrier 后，
+   `classify_error().retryable` 跟随 carrier：R 域码（如 `S00RP001`）为 `False`、非 R 码（如 `S00UM1001`）
+   为 `True`，且 `failure_facts` 与 ACP `failure_fields` 的 `retryable` / `errorCode` 与之逐字段一致
+   （对应 design §13.9、测试 T38）。
+
+详见 `design.md` §十三。

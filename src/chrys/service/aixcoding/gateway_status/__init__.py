@@ -23,7 +23,7 @@ Design and evidence: ``aixcoding/docs/batches/llm-status-code-v2/design.md``
 
 from __future__ import annotations
 
-from .attach import attach_outband_failure
+from .attach import attach_outband_failure, install_stream_failure_hook
 from .carrier import CARRIER_ATTRIBUTE, GatewayFailure, read
 from .codes import KNOWN_ERR_CODES, is_unified_code_shape, verdict_for
 from .outband import OutbandGatewayObserver
@@ -38,6 +38,7 @@ __all__ = [
     "append_unified_code",
     "attach_outband_failure",
     "gateway_node",
+    "install_stream_failure_hook",
     "read",
     "retryable_rejection",
     "translate_gateway_failure",

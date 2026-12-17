@@ -569,5 +569,147 @@ uv run python aixcoding/tools/check_docs.py --closure
 `git diff --check` 无告警。`test-plan.md` 覆盖映射经 markdown-it 复析：表格 13 行完整（末行为 T33），
 finding-4 注记为独立 blockquote。
 
+## 2026-12-16：流式建流失败追码（design §十三，已签认：确认意见⑫）
+
+现场：内网 v0.38.0-dev-7e224b1，流式请求 `stream:true`（profile `qwen_chat_long`）建流阶段 HTTP 401，
+响应头 `x-csas-status-code: S00RA003`，body contract B；TUI 无 `(S00RA003)`。CD run `49548900355`
+commit `7e224b18` 已确认含全部既有修复，排除版本缺口。
+
+改动（worktree）：`src/chrys/service/llm/observer.py` `attach_stream` 全流挂 cleanup hook（+4/−6），
+`_close_dropped_stream` abandon 分支保留 owned 守卫；`aixcoding/tests/llm/test_gateway_status_v2.py` 新增 T34/T35/T36/T37 四条；
+`design.md` §十三 + R2 清单 + 2 条定制点登记；requirements §9 / test-plan T34-T37 / plan 增补节。
+
+```
+uv run pytest aixcoding/tests/llm/test_gateway_status_v2.py -n0 -q -k "stream_open_http_401 or dropped_stream_cleanup or stream_failure_owned or stream_failure_retryable"
+uv run pytest aixcoding/tests/llm/test_gateway_status_v2.py -n0 -q
+uv run pytest aixcoding/tests/llm -n0 -q -m "not integration and not gc_calibration"
+uv run pytest tests/service/llm/test_observer.py -n0 -q -m "not integration and not gc_calibration"
+uv run ruff check src/chrys/service/llm/observer.py aixcoding/tests/llm/test_gateway_status_v2.py
+uv run ruff format --check src/chrys/service/llm/observer.py aixcoding/tests/llm/test_gateway_status_v2.py
+uv run python aixcoding/tools/gen_customizations.py
+uv run python aixcoding/tools/check_docs.py
+```
+
+结果（逐条）：新增 4 例 **4 passed**；网关文件 **143 passed**；定制 llm 全量 **300 passed**；
+上游 observer **13 passed**（该 13 例仅覆盖 `intermediate_text_signal`，**不作为 stream 所有权证据**；
+所有权语义由新增 T35/T36/T37 与独立审查确立）；ruff check **All checks passed**、format **2 files already formatted**；
+`gen_customizations.py` 跟踪树内（`ERROR src/chrys` / `ERROR aixcoding`）**0 error**（新增两 marker 均已登记，
+其余为既有 `.workbuddy/pt-merged/**` 噪音）；`check_docs.py` **OK**。
+
+独立端到端复现（截图响应原样，非测试）确认：流式失败经 cleanup hook → `failed()` → `attach_outband_failure`
+后，`failure_facts().unified_code == "S00RA003"`，TUI 追码文本正确追加 `(S00RA003)`（脚本实跑输出
+`ident auth failed(S00RA003)`）。
+
+未验证：真实网关 live E2E（沿用批次既有风险）；`--full` 全量未跑（本次为单点增补，采用 Smart Test 等价的定向全量
+llm + 上游 observer）。签认：design §十三 已由责任人本人在确认意见⑫签认（R10）。
+
+## 2026-12-16 整改复验（Request changes：B-1 / B-2）
+
+评审给出 Request changes（方案与实现通过、2 项合并前必处置）。责任人签认 design ⑫（选择 B-2(a) 接受副作用）后，
+作者侧完成落盘并复验如下：
+
+```
+uv run pytest aixcoding/tests/llm/test_gateway_status_v2.py -n0 -q
+uv run pytest aixcoding/tests/llm -n0 -q -m "not integration and not gc_calibration"
+uv run ruff check src/chrys/service/llm/observer.py aixcoding/tests/llm/test_gateway_status_v2.py
+uv run ruff format --check src/chrys/service/llm/observer.py aixcoding/tests/llm/test_gateway_status_v2.py
+uv run python aixcoding/tools/check_docs.py
+uv run python aixcoding/tools/check_docs.py --closure
+git diff --check 94ccff9d..<head>
+```
+
+结果（逐条，Windows / 本次实际执行）：T38 等流式定向 6 例 **6 passed**；网关文件 **145 passed**；
+定制 llm 全量 **302 passed**；ruff check **All checks passed**、format **1 file already formatted**；
+`check_docs.py` 与 `--closure` 均 **OK**（37 ADR / 61 design / 60 self-review）；`git diff --check` 无告警。
+
+落盘清单：design §13.9 副作用与接受记录 + §五逐行归属 §十三行 + §六三条隐式假设；requirements §9.2.3/§9.3 改为事实；
+test-plan 补 T34–T38；self-review 追加整改复审节。未改上游代码（observer.py 仍为 a6aac695 的 +4/−6）。
+
+## 2026-12-16 方案切换复验（§十三 方案 X：wire_client 单点挂载）
+
+责任人裁决把 §十三 实现由 observer.py（⑫ 所签，未合并）切换为方案 X，本节记录切换后的验证。
+改动（worktree）：`src/chrys/service/llm/observer.py` 回退至与 `main_aixcoding_cli` 逐字一致
+（`git diff main_aixcoding_cli -- <file>` 为空）；`src/chrys/service/llm/wire_client.py` +9/−1（流出口接线，
+单 marker）；定制包 `attach.py` +41/−5（新增 `install_stream_failure_hook` + docstring 扩展；含评审整改：
+安装失败降级记 detail debug）、`__init__.py` +2/−1（导出）；测试文件改写（旧 seam 测试 5 条替换为
+T34–T41 八条）；design/test-plan/requirements/plan/error-pipeline 同步改写。
+
+```
+uv run pytest aixcoding/tests/llm/test_gateway_status_v2.py -n0 -q -k "stream"
+uv run pytest aixcoding/tests/llm/test_gateway_status_v2.py -n0 -q -m "not integration and not gc_calibration"
+uv run pytest tests/service/llm/test_wire_client.py tests/service/llm/test_observer.py -n0 -q -m "not integration and not gc_calibration"
+uv run pytest aixcoding/tests/llm -n8 -q -m "not integration and not gc_calibration"
+uv run ruff check src/chrys/service/llm/wire_client.py src/chrys/service/llm/observer.py src/chrys/service/aixcoding/gateway_status/attach.py src/chrys/service/aixcoding/gateway_status/__init__.py aixcoding/tests/llm/test_gateway_status_v2.py
+uv run ruff format --check <同上 5 文件>
+uv run ty check --error-on-warning --python-platform win32 src/chrys   # linux / darwin 同
+uv run python aixcoding/tools/gen_customizations.py --strict
+uv run python aixcoding/tools/check_docs.py
+uv run python aixcoding/tools/check_docs.py --closure
+uv run python aixcoding/tools/verify.py --smart --paths <5 个改动路径>
+```
+
+结果（逐条，Windows / 本次实际执行）：流式定向 **20 passed**；网关文件 **148 passed**；
+上游 `test_wire_client.py` + `test_observer.py` **48 passed**（接线文件的上游镜像回归）；
+定制 llm 全量 **305 passed**；ruff check **All checks passed**（1 处导入序自动修复后复检干净）、
+format 全部 **already formatted**；ty **win32 / linux / darwin 全部 All checks passed**；
+`gen_customizations.py --strict` 跟踪树内（src / aixcoding / tests）**0 error**（72 条 ERROR 全部位于
+未跟踪的 `.workbuddy/pt-merged/**` 测试夹具噪音，与前两轮基线一致；新 marker
+`stream-outband-carrier-attach` 落点 wire_client.py 已登记，observer.py 两行旧登记随回退撤销后无孤儿）；
+`check_docs.py` 与 `--closure` 均 **OK**（37 ADR / 61 design / 60 self-review）。
+
+统一入口全量（`uv run python aixcoding/tools/verify.py --smart --paths <5 个改动路径>`，本机）：上游
+**12,536 passed / 25 failed**——25 例全部为同一测试
+`tests/service/tools/test_search_paths.py::test_windows_long_search_roots_preserve_globs_and_avoid_long_cwd`
+的参数化变体（Windows 长路径环境问题）；定制全量 **1,705 passed / 49 failed**，失败集中于三个既有环境文件：
+`packaging/test_macos_pkg.py`（22，macOS 专用）、`internal_installer/test_install_internal_mirror_scripts.py`
+（21，即 2026-12-10 节记录的首个失败文件，本机缺 `pwsh`）、`telemetry/test_binary_cd.py`（6）。
+
+**失败归属甄别（与本改动无关的证据）**：① 四个失败文件对本改动触及的模块（`service.llm.*` /
+`gateway_status`）**零导入边**（grep 核实）；② 直接相关的套件全绿——`aixcoding/tests/llm`（148 / 305）、
+上游 `tests/service/llm` 镜像（48），失败清单中无任何 llm 用例；③ 同签名失败在 2026-12-10 / 12-11 /
+12-15 各节已有记录（Windows 长路径 / 缺 `pwsh` / vendored ripgrep / safe-delete）。结论：延续批次既有
+口径——本机全量失败不作为本批次证据，以直接相关的定向全绿为准；上游全量 12,536 passed 亦表明上游
+回归面整体无恙。
+
+未验证：真实网关 live E2E（沿用批次既有风险）。签认状态：§十三 方案切换已由责任人确认意见⑬签认（R10），
+正文引用已随之修正。
+
+## 2026-12-16 CI 红修复补档（commit 7cee66f0；PR #186 第 3 轮评审 M1 整改）
+
+PR #186 第 3 轮 peer review（Approve）指出：第 2 轮整改（69bc607f）推送后 CI 在 Ubuntu 变红，其修复提交
+7cee66f0 未随批次文档留痕（M1，major·合并前处置）。本节按 PR #154 先例补记；处置为评审三选项中的选项 1
+（补档追认，不拆 PR、不免记录），由责任人 2026-12-16「按评审修正」指令授权。
+
+- **CI 红证据**（本节撰写时经 GitHub API 与 job 日志核对）：`AIxCoding Tests` run 444（id 49767859220，
+  head 69bc607f，2026-12-16T09:48Z 开跑）的 job「Custom tests (ubuntu-latest)」（id 153319170210）
+  failure；**唯一**测试失败为
+  `aixcoding/tests/llm/test_model_queue_cancel.py::test_cancelled_task_while_queued_sends_cancel`
+  —— `test_model_queue_cancel.py:597` `assert len(cancels) == 1` → **`assert 0 == 1`**
+  （job 日志 471 / 5269 行；worker `[gw5] linux -- Python 3.14.10`，满载 xdist），job 汇总
+  `1 failed, 1822 passed, 49 skipped in 40.51s`；同 run 的 Windows job success（未踩中，非不存在）。
+- **根因**：该测试以固定 `await asyncio.sleep(0.5)` 赌「队列帧已被吸收」再 `task.cancel()`，而生产侧
+  `cancel_on_close` 只在流关闭那一刻判定一次 `queued`（`_position_seen and not _released`）。满载 runner
+  事件循环被饿过 0.5s 时，取消落在 `_position_seen=True` 之前 → 不发 cancel POST，其后 40×0.05 轮询
+  救不回。本分支未改该链路（测试归属 model-queue-client 批次），属既有测试的时钟假设缺陷，非产品回归。
+- **修复方式**（7cee66f0）：测试改状态同步——`_with_transport` 记录工厂装配的 tracker，取消前
+  `wait_until(tracker.queued)` 为真，取消后以 `wait_until` 等 shielded cancel 落地，替换固定 sleep 与
+  40×0.05 轮询，不抬任何等待预算；`aixcoding/tests/llm/conftest.py` 增设本区域 `wait_until`
+  （与 catalog/tui 区域同一习惯，不与 tests/support 共享失败域）。
+- **fails-before/passes-after 探针**（修复会话执行，结论记录于 7cee66f0 提交说明；探针验证后已删除）：
+  首帧延迟 2s 场景——旧写法复现 CI 原签名 `assert 0 == 1`，新写法同场景通过；修复后
+  `aixcoding/tests/llm` 全区 305 passed、该文件 5 轮连跑稳定、ruff check 与 format --check 通过。
+- **CI 绿证据**：head 7cee66f0 全绿——`AIxCoding Tests` run 445（id 49778098862）与
+  `AIxCoding Upstream CI` run 338（id 49778098952）均 success，「Custom tests (ubuntu-latest)」success。
+- **第 3 轮整改会话本地复验**（2026-12-16，Windows，`uv run` venv Python 3.14.10）：
+  `uv run pytest aixcoding/tests/llm/test_model_queue_cancel.py -n0 -q -m "not integration and not gc_calibration" -p no:cacheprovider`
+  → **39 passed，3 轮连跑稳定**；`uv run pytest aixcoding/tests/llm -q -m "not integration and not gc_calibration"`
+  → **305 passed in 12.26s**（与修复会话记录一致，含 test_gateway_status_v2.py 148 例）。
+  第 3 轮评审「本机无 Python 3.14、pytest 未复跑」的环境限制在本会话不成立，pytest 证据由「以 CI 绿为准」
+  升级为实跑复现。
+- **范围与归属**：两文件 test-only（`conftest.py` +35/−2、`test_model_queue_cancel.py` +22/−9），
+  零上游、零产品代码、无新 marker、R2 清单不变——按 PR #154 先例不触发 design 重签；PR 描述改动清单
+  同步补列两文件（PR 侧动作）。第 3 轮评审 m1（`wait_until` 未用的 `pilot` 参数，惯例平移）按评审意见
+  本 PR 不改，如收敛另开批次统一处理三份复制。
+
 
 

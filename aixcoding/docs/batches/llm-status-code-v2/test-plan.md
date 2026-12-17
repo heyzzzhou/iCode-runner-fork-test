@@ -46,6 +46,14 @@
 | T31 | §8.1 遍历兜底（2026-12-15 增补） | 链无法遍历时不得顶替原始失败 | `llm/test_model_queue_frames.py::test_an_unwalkable_chain_leaves_the_failure_unchanged` | 外层 `status_code` 属性抛异常时守卫原样抛出**原异常对象**（不产生新异常） |
 | T32 | §8.1 已知边界（2026-12-15 增补） | 节点自带 HTTP 状态时不再下钻 | `llm/test_gateway_status_v2.py::test_a_node_with_its_own_http_status_is_not_descended` | 外层带 `status_code` 时 `translate_gateway_failure` 返回 `None`（钉住 `iter_explicit_graph` 语义） |
 | T33 | §8.1 门槛可达面（minor-5 裁决：补；确认意见⑪ 已签认，2026-12-15 已实施） | 链上内层 `err_code` 码表外非空串仍按既有宽松规则识别 | `llm/test_gateway_status_v2.py::test_wrapped_inner_legacy_err_code_is_still_a_gateway_failure` | 外层非网关 body + 内层 `{"err_code": "WHATEVER_UNKNOWN", "code": 502, …}`：翻译结果与**未包装同 body** 的 `code`/`kind`/`retryable`/carrier 五字段逐字段一致（仅锚定现状，不放宽也不收紧） |
+| T34 | §9.3 流式建流 HTTP 401 经 wire 出口追码（2026-12-16 方案切换） | 无 trace 的裸客户端流建流失败仍挂 carrier、TUI 追码 | `llm/test_gateway_status_v2.py::test_stream_open_http_401_carries_the_gateway_code_without_a_trace` | 真实 `APIStatusError` → `ChatClientException` → 真实 `ResponseStream`（生成器抛错）→ 真实 `WireClient._inner_get_response`（无 observer）：冒出的异常带 carrier、`failure_facts().unified_code == "S00RA003"`、追码文本含 `(S00RA003)` |
+| T35 | §9.3 loop 下传 trace 的流失败不关闭 trace | carrier 挂上但不碰 loop 持有的 trace | `llm/test_gateway_status_v2.py::test_stream_failure_with_a_loop_owned_trace_attaches_without_closing_it` | 经真实 `WireCallObserver` + 下传 `ExchangeTrace`（non-owned）：carrier 在场，sink 仅 STARTED 一个 marker（`finished` / `abandon` 均不发生） |
+| T36 | §9.3 owned（side-call）流失败仍关闭 exchange | observer.py 回退后 owned 行为保持上游原状，与网关 hook 共存 | `llm/test_gateway_status_v2.py::test_stream_failure_owned_side_call_still_closes_its_exchange` | side-call 作用域（owned）流失败：sink 记 STARTED + FINISHED(`ExchangeOutcome.ERROR`)、异常带 carrier |
+| T37 | §9.3 带内 carrier 不被覆盖 | 流路径挂载遵守「已有不覆盖」 | `llm/test_gateway_status_v2.py::test_stream_failure_keeps_an_in_band_carrier` | 异常预挂带内 carrier 后经流路径挂载：`read(exc)` 仍返回**原 carrier 对象**（同一性断言） |
+| T38 | §13.9 副作用：流式失败 retryable 跟随 carrier | R 域覆盖可重试状态、非 R 覆盖终态，带 `__cause__` | `llm/test_gateway_status_v2.py::test_stream_failure_retryable_follows_carrier` | 参数化两例（`S00RP001`/503→False，`S00UM1001`/400→True）：无 carrier 时基线判定相反；经 wire 出口挂 carrier 后 `classify_error().retryable` / `transient`、`failure_facts().retryable`、ACP `retryable` / `errorCode` 逐字段跟随 |
+| T39 | §13.8 非流式守卫（2026-12-16 方案切换新增） | hook 只对流注册，非流对象为空操作 | `llm/test_gateway_status_v2.py::test_the_stream_hook_ignores_non_stream_objects` | `install_stream_failure_hook` 传入非 `ResponseStream`（object/None/str）不注册、不抛 |
+| T40 | §13.8 非目标现状锚定（2026-12-16 方案切换新增） | 裸客户端非流式失败不挂 carrier（非流式仍走 `failed()`，无 recorder 则不挂） | `llm/test_gateway_status_v2.py::test_a_failing_non_stream_response_stays_unhooked` | 裸客户端非流式失败：异常原样冒出，`read(exc) is None`（isinstance 守卫不把 awaitable 当流） |
+| T41 | §13.3 成功流锚定（2026-12-16 评审 minor-2 采纳） | hook 挂载不改变成功流的 finalize | `llm/test_gateway_status_v2.py::test_a_succeeding_stream_flows_through_the_hook_unchanged` | 成功流（单 update + `from_updates` finalizer）经 wire 出口消费：`get_final_response()` 文本逐字不变（不挂 carrier 由 `_stream_error` 为空结构性保证） |
 
 ## requirements 验收 → 用例映射
 
@@ -64,6 +72,14 @@
 | §8.1.2 读取节点同源、单节点属性异常不遮蔽、链不可遍历不顶替原异常 | T29、T30、T31 |
 | §8.1.2 已知边界（自带 HTTP 状态的节点不下钻） | T32 |
 | §8.1.3 门槛可达面（`err_code` 宽松规则在链上不变） | T33 |
+| §9.3 流式建流 HTTP 401 经 wire 出口追码（无 trace 裸客户端） | T34 |
+| §9.3 loop 下传 trace 的流失败不关闭/abandon trace | T35 |
+| §9.3 owned（side-call）流失败仍以 ERROR 关闭 exchange | T36 |
+| §9.3 带内 carrier 不被流路径挂载覆盖 | T37 |
+| §9.3 副作用（design §13.9）：retryable / ACP errorCode 跟随 carrier | T38 |
+| §13.8 非流式守卫（hook 只认 ResponseStream） | T39 |
+| §13.8 非目标现状（裸客户端非流式失败不挂） | T40 |
+| §13.3 成功流经 hook 原样 finalize | T41 |
 
 > 覆盖边界（PR #183 复审 finding-4，仅记录）：T26 覆盖的是**经 `translate`** 的终态识别；
 > `terminal_queue_rejection` 的独立路径（不经 `translate`，仅靠异常 `.code` 属性、无 body）在包装下

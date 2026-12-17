@@ -16,7 +16,9 @@ C 端网关错误
   │     └─ queue_frames.guard_queue_frames → gateway_status.translate_gateway_failure
   ├─ 带外：真实 4xx/5xx HTTP 应答（状态不归一）
   │     ├─ observer.OutbandGatewayObserver（只记日志）
-  │     └─ observer.py::ExchangeRecorder.failed → gateway_status.attach_outband_failure（挂载体）
+  │     ├─ observer.py::ExchangeRecorder.failed → gateway_status.attach_outband_failure（挂载体，非流式与自有流）
+  │     └─ wire_client.py::WireClient._inner_get_response → gateway_status.attach.install_stream_failure_hook
+  │           （挂载体，建流即失败的流；v2 §十三增补，2026-12-16）
   ▼
 码表与判定：gateway_status/codes.py::verdict_for
   （两层码表 + S00R 前缀统一重试规则 + 透明码 + 未知码数值退化）
@@ -91,6 +93,15 @@ carrier：GatewayFailure（unified_code / err_code / trace_id / retryable）挂�
    **码形状**：固定族 `S00` + 两个大写域字母 + 三位数字；`S00UM…`（模型错误码）与
    `S00UN…`（三位 HTTP 状态）按前缀。仅以 `S00` 开头而形状不符的串（`S00`、`S00abc`、
    `S00QQ0010` 等）不识别、不挂载体。
+3. **流式建流失败（v2 §十三增补，2026-12-16）**：流在建流阶段死于真实 4xx/5xx（第一个 SSE 帧之前）时
+   不经过 `failed()`——主 agent 的 trace 由 loop 持有（`owned=False`），observer 只为自有流挂 cleanup
+   hook。补挂点在 `src/chrys/service/llm/wire_client.py::WireClient._inner_get_response` 流出口（三协议
+   唯一公共处，`AIxCoding gateway status v2` marker）：lazy 调
+   `gateway_status/attach.py::install_stream_failure_hook` 为每个流挂 cleanup hook；kernel 在失败 pull
+   的 `_stream_error` 置位期间同步执行 cleanup hooks（上游 response validation 同一契约），hook 读到
+   非空即调 `attach_outband_failure`（幂等，带内已挂的不覆盖）。不依赖 trace 存在，也不触碰 trace
+   所有权；安装与 hook 全链路吞错（hook 抛错会被 kernel 以 teardown error 顶替原异常）。非流式的
+   无 trace 调用仍不挂（v2 §13.8 非目标）。
 
 ### 1.3 排队帧：位置 / 放行 / 拒绝
 
@@ -599,6 +610,7 @@ QQ006/QQ007/QQ008；更正：S00QQ005 → 502、S00RA004/S00QA004 → 404。
 | 流内接线（帧守卫、拒绝通知、双卷日志） | `src/chrys/service/aixcoding/llm_queue/queue_frames.py`（`guard_queue_frames`、`queue_position`、`terminal_queue_rejection`、`_code_label`、`_failure_codes`、`QueueStatus`；字段读取经 `_reading_node` / `_field` 取同一网关节点，§八） |
 | 排队取消侧通道 | `src/chrys/service/aixcoding/llm_queue/queue_cancel.py`（`QueueRequestTracker`、`CANCEL_PATH`） |
 | 带外挂载钩子（上游 1 点） | `src/chrys/service/llm/observer.py::ExchangeRecorder.failed`（定制点 `outband-carrier-attach`） |
+| 流式建流失败挂载钩子（上游 1 点，v2 §十三） | `src/chrys/service/llm/wire_client.py::WireClient._inner_get_response`（定制点 `stream-outband-carrier-attach`）→ `attach.py::install_stream_failure_hook` |
 | 分类与 retryable 覆盖钩子（上游 1 点） | `src/chrys/foundation/errors/classify.py::classify_error`（定制点 `gateway-retryable-override`）；legacy 兜底 `src/chrys/foundation/errors/_legacy.py`（`RETRYABLE_STATUS_CODES`、`is_transient`、`is_owner_terminal`） |
 | 事实 | `src/chrys/foundation/errors/facts.py::failure_facts`；字段 `src/chrys/foundation/models/failures.py::FailureFacts.unified_code` |
 | ACP 出口 | `src/chrys/app/acp/errors.py::failure_fields`（`errorCode`/`httpStatus`/`providerCode`/`requestId`）、`english_hint`（hint 保模板） |

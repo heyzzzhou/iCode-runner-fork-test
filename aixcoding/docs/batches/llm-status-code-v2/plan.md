@@ -138,4 +138,37 @@ R2 表、登记表（`tui-error-shows-unified-code` 计数 1→7）与 design �
 
 两项裁决与 T33 增补均已由责任人签认，粘贴文本已完成使命，此处不再重复（见 `design.md` 第 6 行确认意见）。
 
+## 增补：流式建流失败追码（2026-12-16，方案已切换为 wire_client 单点挂载）
+
+第一轮实现（observer.py 两处守卫级改动，确认意见⑫签认）在合并前被责任人裁决切换为方案 X
+（wire_client 单点挂载），observer.py 改动整体回退、R2 行与登记替换，由确认意见⑬取代 ⑫ 对方案的裁决
+（⑫ 的 B-2 副作用接受裁决语义不变，由 ⑬ 沿用）。以下为切换后的当前状态：
+
+| 步骤 | 状态 | 产物 |
+|---|---|---|
+| 需求/验收 | 完成（随方案切换同步改写） | `requirements.md` §9（§9.2/§9.3 改为 wire 出口口径 + 无 trace 覆盖） |
+| design（§十三改写为方案 X） | 责任人已签认（确认意见⑬，2026-12-16） | `design.md` §十三 + R2 清单（wire_client.py +9/−1）+ 1 条定制点登记（observer.py 两行登记随回退撤销） |
+| test-plan 覆盖矩阵 | 完成 | T34–T41 八行（T34–T37/T38 随切换改写锚点，T39–T41 新增守卫、非目标与成功流锚定） |
+| 实施：wire_client.py +9/−1 + 定制包 `install_stream_failure_hook` | 完成 | `observer.py` 已回退至与上游逐字一致；三协议经唯一 `@final` 出口覆盖 |
+| 测试：T34–T41 | 完成，通过 | `aixcoding/tests/llm/test_gateway_status_v2.py` 八条（含 T38 参数化两例；T41 为评审 minor-2 采纳的成功流锚定）；网关文件 148 passed |
+| 验证 | 完成 | `verification.md` 2026-12-16 方案切换节（含上游 wire_client/observer 镜像 48 例、ty 三平台、登记对账、文档闭环） |
+| 双 AI 自审 | 完成 | `self-review.md` 2026-12-16 方案切换轮次（独立评审 AI：通过，2 minor 均采纳修复） |
+| 责任人签认 | 完成 | `design.md` 顶部确认意见⑬（责任人本人填写；签认句尾过时引语经本人指令由 AI 修正为「现予确认」口径） |
+
+> 全部完成（确认意见⑬）：§十三标题与两处状态已改已签认口径；Smart Test / 定制全量的失败甄别结论已补进
+> `verification.md` 方案切换节；分支已提交推送，PR #186「评审 → 修问题 → 复审」循环进行中
+> （peer review 第 2 轮裁决 Approve 附 3 minor，处置见 `self-review.md` 末节）。
+
+### 确认意见⑬ 粘贴草稿（供责任人编辑进 `design.md` 头部确认意见，R10：AI 不代填）
+
+> 2026-12-16 追认：⑬§十三方案切换（方案 X）通过：流式建流失败的带外挂载由 observer.py 两处守卫级改动
+> （⑫ 所签）改为 wire_client.py `_inner_get_response` 流出口单点接线（+9/−1，单 marker）+ 定制包
+> `attach.py::install_stream_failure_hook`（幂等全吞错）；observer.py 回退至上游原状，原 R2 行与
+> stream-abandon-stays-owned 登记随回退撤销，stream-outband-carrier-attach 落点改记 wire_client.py；
+> 本切换取代 ⑫ 对 §十三方案的裁决，⑫ 的 B-2 副作用接受裁决（语义不变）由本条沿用确认；由此新增覆盖
+> 「无 trace 裸客户端流失败」场景，非流式无 trace 仍为非目标。测试改锚定真实 `_inner_get_response`
+> （T34–T41 八条），requirements §9.2/§9.3 同步改写。ADR-0012 偏差一并追认：代码先于 ⑬ 签认落地系按
+> 本人 2026-12-16 的明确指令先行实施，现予确认。方案与验收结论不变。
+> （粘贴草稿已完成使命：⑬ 已由责任人本人粘贴进 `design.md` 头部确认意见，正文以 design 第 6 行为准。）
+
 
