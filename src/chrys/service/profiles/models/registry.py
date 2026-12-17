@@ -20,9 +20,18 @@ logger = logging.getLogger(__name__)
 
 
 def _default_user_dir() -> Path:
-    from chrys.foundation.platform import get_platform
+    # AIxCoding model scope: delegate dir to custom helper (src/chrys/kernel/aixcoding/model_paths)
+    try:
+        from chrys.kernel.aixcoding.model_paths import read_model_profiles_dir
 
-    return get_platform().config_dir / "models"
+        return read_model_profiles_dir()
+    except Exception:
+        from chrys.kernel.aixcoding.model_scope import default_fallback_dir
+
+        fallback = default_fallback_dir()
+        if fallback is None:
+            raise
+        return fallback
 
 
 class ModelProfileRegistry:

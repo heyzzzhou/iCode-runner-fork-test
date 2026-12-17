@@ -373,6 +373,7 @@ def _wire_disk(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
     """Point the catalog at a throwaway directory."""
     directory = tmp_path / "models"
     monkeypatch.setattr(catalog_module, "catalog_directory", lambda: directory)
+    monkeypatch.setattr(catalog_module, "catalog_write_directory", lambda: directory)
     monkeypatch.setattr(catalog_module, "catalog_state_path", lambda: directory / catalog_module.STATE_FILENAME)
     return directory
 
@@ -770,7 +771,8 @@ def test_publish_fault_injection_state_write_fails(monkeypatch: pytest.MonkeyPat
     directory.mkdir()
     (directory / "a.yaml").write_text("name: A\n", encoding="utf-8")
 
-    def _fail_state(state: object) -> None:
+    def _fail_state(state: object, *, directory: object = None) -> None:
+        _ = directory
         raise OSError("state write failed")
 
     monkeypatch.setattr(catalog_module, "write_catalog_state", _fail_state)
