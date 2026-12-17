@@ -4,9 +4,13 @@
 
 ## 状态
 
-- 阶段：实施完成，双 AI 自审 blocker 已处置，待责任人签认 self-review.md 后提 PR
-  （design / ADR 已由责任人 2026-12-17 签认）
-- 责任人签认：design.md、ADR 均已确认；self-review.md 草案待本人签认（AI 不代填）
+- 阶段：PR #189 评审后修复完成（读写分离降级、env 改名 `AIXCODING_MODEL_PROFILES_SCOPE`、
+  helper 移 kernel、新增 ADR），待责任人签认新 ADR 后推送复审
+  （原 design / 旧 ADR 已于 2026-12-17 签认；新 ADR 状态为草案，AI 不代填）
+- 责任人签认：design.md 已确认；旧 ADR 已标被取代；新 ADR
+  `model-profile-scope-dir--write-isolated-fallback` 待本人签认
+- 硬约束（责任人 2026-12-17）：作用域只切 model 三面目录，session/skill/agent/settings/trajectory/
+  `.aixcoding*` 目录位置一律不变，并由隔离断言（AC6）钉死
 - 硬约束（责任人 2026-12-17）：作用域只切 model 三面目录，session/skill/agent/settings/trajectory/
   `.aixcoding*` 目录位置一律不变，并由隔离断言（AC6）钉死
 
@@ -27,6 +31,12 @@
 - [x] 责任人本人签认 `self-review.md`（2026-12-17，施利利/已确认/GLM-5.4）；
   `check_docs.py --closure` 归零
 - [x] 跨仓目录一致性裁决（2026-12-17）：桌面端按作用域写入 `aixcodingDesktopModels/` **由桌面端保证**
+- [x] PR #189 Peer Review 后修复：未知 scope/helper 失效读写分离降级（读回退、写拒绝不落共享
+      models；显式非默认 scope helper 失效不回退）；补共享 `models` 零修改故障注入测试；
+      env 改名 `AIXCODING_MODEL_PROFILES_SCOPE`；helper 移至 `kernel/aixcoding/model_paths.py`；
+      新增 ADR（草案待签）；同步 design/requirements/test-plan/verification/self-review
+- [ ] 责任人签认新 ADR `model-profile-scope-dir--write-isolated-fallback`（草案→已确认）
+- [ ] 推送 PR #189 增量并请评审复审
 
 ## 续接入口
 

@@ -119,3 +119,31 @@ B1 结论：`check_r2_diff` 现明确列出本批两处上游改动（registry /
 
 - 早期记录的空临时目录 `.pytest_fix_1797478679/` 已由第二 AI 清除，无需处理。
 - `--closure` 在责任人签认 `self-review.md` 前会报 1 条草案缺件，属流程预期，签认后清零。
+
+## 2026-12-17 PR #189 评审后修复轮
+
+按评审建议修订：读写分离降级、`AIXCODING_MODEL_PROFILES_SCOPE` 改名、helper 移 kernel、
+新增故障注入测试、新增 ADR（`model-profile-scope-dir--write-isolated-fallback`，草案待责任人签认）。
+
+```sh
+uv run pytest aixcoding/tests/models aixcoding/tests/catalog -q -n 0 -p no:cacheprovider
+uv run ruff check --no-fix src/chrys/kernel/aixcoding/model_paths.py src/chrys/service/aixcoding/models/catalog.py src/chrys/service/profiles/models/registry.py src/chrys/service/profiles/models/serializer.py aixcoding/tests/models/test_model_profile_scope_paths.py
+uv run ruff format --check src/chrys/kernel/aixcoding/model_paths.py src/chrys/service/aixcoding/models/catalog.py src/chrys/service/profiles/models/registry.py src/chrys/service/profiles/models/serializer.py aixcoding/tests/models/test_model_profile_scope_paths.py
+uv run ty check --error-on-warning --python-platform {linux,darwin,win32} src/chrys/kernel/aixcoding/model_paths.py src/chrys/service/aixcoding/models src/chrys/service/profiles/models
+uv run python -m compileall -q src/chrys/kernel/aixcoding src/chrys/service/aixcoding/models src/chrys/service/profiles/models
+uv run python aixcoding/tools/check_r2_diff.py --base "$(git merge-base origin/main_aixcoding_cli HEAD)"
+uv run python aixcoding/tools/check_r3_markers.py --base "$(git merge-base origin/main_aixcoding_cli HEAD)"
+uv run python aixcoding/tools/gen_customizations.py --strict
+uv run python aixcoding/tools/check_docs.py
+```
+
+结果：
+- `aixcoding/tests/models` + `aixcoding/tests/catalog`：**142 passed**（其中作用域路径测试 14 passed）
+- Ruff check/format：All checks passed / 5 files already formatted
+- Ty 三平台：All checks passed；compileall OK
+- `check_r2_diff: OK`（R2 清单仍为两上游文件）；`check_r3_markers: OK`；
+  `gen_customizations --strict`：163 rows / 250 markers / 0 warnings
+- `check_docs`（默认）：OK；`check_docs --closure` 仅因新 ADR 状态为「草案」报错，
+  待责任人本人编辑头部签认后清零（符合 R10，AI 不代填）。
+- 已知测试隔离修复：`aixcoding/tests/catalog` 既有用例原只 mock `catalog_directory`，
+  新增写侧入口后同步 mock `catalog_write_directory`，防止测试写入真实 `~/.chrys/models`。

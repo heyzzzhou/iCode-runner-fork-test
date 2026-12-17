@@ -373,6 +373,7 @@ def _wire_disk(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
     """Point the catalog at a throwaway directory."""
     directory = tmp_path / "models"
     monkeypatch.setattr(catalog_module, "catalog_directory", lambda: directory)
+    monkeypatch.setattr(catalog_module, "catalog_write_directory", lambda: directory)
     monkeypatch.setattr(catalog_module, "catalog_state_path", lambda: directory / catalog_module.STATE_FILENAME)
     return directory
 

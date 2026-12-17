@@ -50,6 +50,7 @@ def test_local_default_disables_blocking_sync(monkeypatch: pytest.MonkeyPatch, t
     _configure(monkeypatch, tier="local", auto_sync=None)
     monkeypatch.setattr(catalog_module, "fetch_catalog", _must_not_fetch)
     monkeypatch.setattr(catalog_module, "catalog_directory", lambda: tmp_path)
+    monkeypatch.setattr(catalog_module, "catalog_write_directory", lambda: tmp_path)
     (tmp_path / "mine.yaml").write_text("id: mine\n", encoding="utf-8")
 
     assert sync_catalog_blocking() is None
@@ -93,6 +94,7 @@ def test_explicit_false_blocks_any_tier(monkeypatch: pytest.MonkeyPatch, tier: s
 def test_explicit_true_enables_local(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
     _configure(monkeypatch, tier="local", auto_sync=True)
     monkeypatch.setattr(catalog_module, "catalog_directory", lambda: tmp_path)
+    monkeypatch.setattr(catalog_module, "catalog_write_directory", lambda: tmp_path)
 
     async def _fetch(url: str | None = None, *, timeout: float = 3.0) -> ModelCatalog:
         return ModelCatalog(
@@ -108,6 +110,7 @@ def test_explicit_true_enables_local(monkeypatch: pytest.MonkeyPatch, tmp_path: 
 
 def test_catalog_managed_semantics(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
     monkeypatch.setattr(catalog_module, "catalog_directory", lambda: tmp_path)
+    monkeypatch.setattr(catalog_module, "catalog_write_directory", lambda: tmp_path)
 
     # auto-sync off, no state: the directory is the user's own.
     _configure(monkeypatch, tier="local", auto_sync=None)

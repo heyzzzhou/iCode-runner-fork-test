@@ -71,3 +71,28 @@
 - 增量复验命令与结果记于 verification.md「第二 AI 审核后修复轮」。
 - 终态：主要问题（2 项 blocker）清零；本文件头部签认仍为「草案」，待责任人本人编辑
   （状态→已确认、填责任人与日期、补评审 AI 标识）后 `check_docs.py --closure` 清零。AI 不代填签认。
+
+## 2026-12-17 PR #189 评审处置（Request changes：1 blocker + 多项）；已按建议修复
+
+评审核心意见：保留两处显式上游挂点（不改成 startup 运行时 patch）；但未知 scope / helper 异常
+回退共享 `models` 不安全、环境变量名不符合 ADR-0009、helper 落层不符合 R9、上游 CI 需复跑。
+处置：
+- **降级策略重裁并落实**（新增 ADR `model-profile-scope-dir--write-isolated-fallback` 取代
+  `scope-env-contract`，旧 ADR 头部标被取代，新 ADR 待责任人签认）：
+  - 读侧 `read_model_profiles_dir()`：已知 scope 正常；未知 scope warning 后只读回退 `models`。
+  - 写侧 `write_model_profiles_dir()`：未知 scope warning + 抛 `ModelProfileScopeError`；
+    保存/删除/catalog 同步（`apply_catalog`/`write_catalog_state`）拒绝落共享 `models`，进程不退出。
+  - 两处上游挂点：默认作用域（未设置/`icoding`）helper import/抛错仍回退 `models`；
+    显式非默认作用域 helper 失效直接抛错，不静默回退。
+- **故障注入测试补齐**：未知 scope 写/删/sync 拒绝并断言共享 `models` 目录零新增/覆盖/删除；
+  import 失败/helper 抛错按默认作用域回退、显式桌面作用域失败的对照测试；测试共 14 passed。
+- **环境变量改名** `CHRYS_MODEL_PROFILES_SCOPE` → `AIXCODING_MODEL_PROFILES_SCOPE`（遵守 ADR-0009），
+  同步测试与文档；桌面端需同步改名（见 requirements 开放问题）。
+- **helper 落层**：`src/chrys/service/aixcoding/models/paths.py` → `src/chrys/kernel/aixcoding/model_paths.py`
+  （符合 R9 最低容纳档）；同步两个上游挂点 marker 路径与 design 定制包表。
+- **测试隔离修复**：`catalog` 既有测试只 patch 了 `catalog_directory`，新增写侧入口后同步 patch
+  `catalog_write_directory`，避免测试写到真实 `~/.chrys/models`。
+- **小项**：修复 `verification.md` 行尾空格；`requirements.md` 明确不隔离 `CHRYS_MODEL_PROFILE`/
+  `model.profile.active` 共享指针为非目标。
+- **未在本地修**：上游 CI #342 macOS job 被取消（无断言失败证据），需重跑取全绿；
+  `design.md` 正文按 R10 分档（R2 清单仍为两文件、零新增上游文件）无需重签。

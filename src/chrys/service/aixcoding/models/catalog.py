@@ -236,11 +236,40 @@ class CatalogSyncResult:
         return tuple(pid for pid in self.previous_profile_ids if pid not in self.profile_ids)
 
 
-def catalog_directory() -> Path:
-    """Return the directory a catalog replaces (scope-aware, via model paths)."""
-    from chrys.service.aixcoding.models.paths import model_profiles_dir
+def _catalog_dir(*, write: bool) -> Path:
+    """Resolve the scope-aware catalog directory with upstream-consistent fallback.
 
-    return model_profiles_dir()
+    Default scope (unset/``icoding``) falls back to the stock ``models`` dir when
+    the helper is unavailable, matching the two upstream hooks; an explicit
+    non-default scope propagates the failure instead of silently using shared
+    storage.  Unknown scope on the write side propagates ModelProfileScopeError.
+    """
+    from chrys.foundation.platform import get_platform
+
+    try:
+        from chrys.kernel.aixcoding import model_paths
+    except Exception:
+        if os.environ.get("AIXCODING_MODEL_PROFILES_SCOPE") in (None, "icoding"):
+            return get_platform().config_dir / "models"
+        raise
+    try:
+        return model_paths.write_model_profiles_dir() if write else model_paths.read_model_profiles_dir()
+    except model_paths.ModelProfileScopeError:
+        raise
+    except Exception:
+        if os.environ.get("AIXCODING_MODEL_PROFILES_SCOPE") in (None, "icoding"):
+            return get_platform().config_dir / "models"
+        raise
+
+
+def catalog_directory() -> Path:
+    """Return the read-side directory a catalog lives in (scope-aware)."""
+    return _catalog_dir(write=False)
+
+
+def catalog_write_directory() -> Path:
+    """Return the write-side directory a catalog replaces (scope-aware)."""
+    return _catalog_dir(write=True)
 
 
 def catalog_state_path() -> Path:
@@ -311,7 +340,7 @@ def read_catalog_state() -> CatalogState | None:
 
 def write_catalog_state(state: CatalogState) -> None:
     """Persist *state* next to the profiles it describes."""
-    path = catalog_state_path()
+    path = catalog_write_directory() / STATE_FILENAME
     path.parent.mkdir(parents=True, exist_ok=True)
     payload = {
         "version": state.version,
@@ -916,7 +945,12 @@ def apply_catalog(catalog: ModelCatalog, *, source: str = SOURCE_REMOTE) -> Cata
     if not catalog.items:
         raise ModelCatalogError("不能应用空模型目录。")
 
-    directory = catalog_directory()
+    from chrys.kernel.aixcoding.model_paths import ModelProfileScopeError
+
+    try:
+        directory = catalog_write_directory()
+    except ModelProfileScopeError as exc:
+        raise ModelCatalogError(str(exc)) from exc
     previous_state = read_catalog_state()
     previous_ids = previous_state.profile_ids if previous_state else ()
     # Classify before writing: a file is server-owned only when it carries the
