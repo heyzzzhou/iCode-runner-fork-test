@@ -43,9 +43,15 @@ def profile_to_dict(profile: ModelProfile) -> dict[str, Any]:
 
 def _user_profiles_dir() -> Path:
     """Return the user model profiles directory."""
-    from chrys.foundation.platform import get_platform
+    # AIxCoding model scope: delegate dir to custom helper (src/chrys/service/aixcoding/models/paths)
+    try:
+        from chrys.service.aixcoding.models.paths import model_profiles_dir
 
-    return get_platform().config_dir / "models"
+        return model_profiles_dir()
+    except Exception:
+        from chrys.foundation.platform import get_platform
+
+        return get_platform().config_dir / "models"
 
 
 def save_profile(profile: ModelProfile) -> Path:

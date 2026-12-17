@@ -237,10 +237,10 @@ class CatalogSyncResult:
 
 
 def catalog_directory() -> Path:
-    """Return the directory a catalog replaces: ``~/.chrys/models``."""
-    from chrys.foundation.platform import get_platform
+    """Return the directory a catalog replaces (scope-aware, via model paths)."""
+    from chrys.service.aixcoding.models.paths import model_profiles_dir
 
-    return get_platform().config_dir / "models"
+    return model_profiles_dir()
 
 
 def catalog_state_path() -> Path:
