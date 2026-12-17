@@ -49,13 +49,12 @@ def _user_profiles_dir() -> Path:
 
         return write_model_profiles_dir()
     except Exception:
-        import os
+        from chrys.kernel.aixcoding.model_scope import default_fallback_dir
 
-        if os.environ.get("AIXCODING_MODEL_PROFILES_SCOPE") in (None, "icoding"):
-            from chrys.foundation.platform import get_platform
-
-            return get_platform().config_dir / "models"
-        raise
+        fallback = default_fallback_dir()
+        if fallback is None:
+            raise
+        return fallback
 
 
 def save_profile(profile: ModelProfile) -> Path:

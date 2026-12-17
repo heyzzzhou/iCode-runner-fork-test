@@ -771,7 +771,8 @@ def test_publish_fault_injection_state_write_fails(monkeypatch: pytest.MonkeyPat
     directory.mkdir()
     (directory / "a.yaml").write_text("name: A\n", encoding="utf-8")
 
-    def _fail_state(state: object) -> None:
+    def _fail_state(state: object, *, directory: object = None) -> None:
+        _ = directory
         raise OSError("state write failed")
 
     monkeypatch.setattr(catalog_module, "write_catalog_state", _fail_state)

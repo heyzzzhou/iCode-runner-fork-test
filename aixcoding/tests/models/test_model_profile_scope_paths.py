@@ -12,6 +12,7 @@ env var is injected (monkeypatch), and only for the scope under test.
 from __future__ import annotations
 
 import dataclasses
+import json
 from pathlib import Path
 
 import pytest
@@ -19,6 +20,7 @@ import pytest
 from chrys.foundation.platform import __name__ as _PLATFORM_MODULE_NAME
 from chrys.foundation.platform import get_platform
 from chrys.kernel.aixcoding import model_paths as paths_module
+from chrys.kernel.aixcoding import model_scope as scope_module
 from chrys.service.aixcoding.models import catalog as catalog_module
 from chrys.service.profiles.models.schema import ModelProfile
 
@@ -65,6 +67,17 @@ def _profile(profile_id: str) -> ModelProfile:
 
 def test_scope_env_name() -> None:
     assert paths_module.SCOPE_ENV == "AIXCODING_MODEL_PROFILES_SCOPE"
+    assert scope_module.SCOPE_ENV == paths_module.SCOPE_ENV
+
+
+def test_default_fallback_dir_only_for_default_scope(pinned_config_dir: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    fallback = pinned_config_dir / "models"
+    for scope in (None, "icoding"):
+        _set_scope(monkeypatch, scope)
+        assert scope_module.default_fallback_dir() == fallback
+    for scope in ("aixcodingDesktop", "aicode"):
+        _set_scope(monkeypatch, scope)
+        assert scope_module.default_fallback_dir() is None
 
 
 def test_scope_desktop_dir(pinned_config_dir: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -140,11 +153,11 @@ def test_unknown_scope_write_refused_and_shared_dir_untouched(
         serializer_module.save_profile(_profile("new-id"))
     with pytest.raises(paths_module.ModelProfileScopeError):
         serializer_module.delete_profile("existing")
-    with pytest.raises(paths_module.ModelProfileScopeError):
+    with pytest.raises(catalog_module.ModelCatalogError):
         catalog_module.catalog_write_directory()
     with pytest.raises(catalog_module.ModelCatalogError):
         catalog_module.apply_catalog(catalog_module.ModelCatalog(items=(_profile("server-1"),), version="v1"))
-    with pytest.raises(paths_module.ModelProfileScopeError):
+    with pytest.raises(catalog_module.ModelCatalogError):
         catalog_module.write_catalog_state(
             catalog_module.CatalogState(version="v1", source="remote", profile_ids=("server-1",))
         )
@@ -298,8 +311,72 @@ def test_catalog_consumer_fallback_matches_upstream_hooks(
     _set_scope(monkeypatch, "aixcodingDesktop")
     with pytest.raises(RuntimeError):
         catalog_module.catalog_directory()
-    with pytest.raises(RuntimeError):
+    with pytest.raises(catalog_module.ModelCatalogError):
         catalog_module.catalog_write_directory()
+
+
+def test_apply_catalog_import_failure_degrades_only_for_default_scope(
+    pinned_config_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The real apply_catalog entry must fall back for the default scope when the
+    helper module cannot be imported, and fail closed (ModelCatalogError) for an
+    explicit non-default / unknown scope without touching the shared models dir."""
+    import builtins
+
+    real_import = builtins.__import__
+
+    def blocking_import(name: str, *args: object, **kwargs: object) -> object:
+        fromlist = args[2] if len(args) > 2 else kwargs.get("fromlist", ())
+        if name == "chrys.kernel.aixcoding.model_paths" or (
+            name == "chrys.kernel.aixcoding" and "model_paths" in (fromlist or ())
+        ):
+            raise ImportError("simulated: helper missing")
+        return real_import(name, *args, **kwargs)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(builtins, "__import__", blocking_import)
+    fallback = pinned_config_dir / "models"
+    _set_scope(monkeypatch, None)
+    result = catalog_module.apply_catalog(catalog_module.ModelCatalog(items=(_profile("server-1"),), version="v1"))
+    assert result.profile_ids == ("server-1",)
+    assert (fallback / "server-1.yaml").is_file()
+    assert (fallback / catalog_module.STATE_FILENAME).is_file()
+
+    before = _dir_snapshot(fallback)
+    for scope in ("aixcodingDesktop", "aicode"):
+        _set_scope(monkeypatch, scope)
+        with pytest.raises(catalog_module.ModelCatalogError):
+            catalog_module.apply_catalog(catalog_module.ModelCatalog(items=(_profile("server-2"),), version="v2"))
+        assert _dir_snapshot(fallback) == before
+        assert not (pinned_config_dir / "aixcodingDesktopModels").exists()
+
+
+def test_apply_catalog_reads_previous_state_from_write_directory(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """apply_catalog must resolve previous state against its write-side directory,
+    never against a divergent read-side directory."""
+    read_dir = tmp_path / "read-models"
+    write_dir = tmp_path / "write-models"
+    read_dir.mkdir()
+    write_dir.mkdir()
+    (read_dir / catalog_module.STATE_FILENAME).write_text(
+        json.dumps({"version": "old", "source": "remote", "profile_ids": ["read-old"], "default_profile_id": ""}),
+        encoding="utf-8",
+    )
+    (write_dir / catalog_module.STATE_FILENAME).write_text(
+        json.dumps({"version": "old", "source": "remote", "profile_ids": ["write-old"], "default_profile_id": ""}),
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(catalog_module, "catalog_directory", lambda: read_dir)
+    monkeypatch.setattr(catalog_module, "catalog_write_directory", lambda: write_dir)
+
+    result = catalog_module.apply_catalog(catalog_module.ModelCatalog(items=(_profile("new-1"),), version="v1"))
+
+    assert result.previous_profile_ids == ("write-old",)
+    write_state = json.loads((write_dir / catalog_module.STATE_FILENAME).read_text(encoding="utf-8"))
+    assert write_state["profile_ids"] == ["new-1"]
+    read_state = json.loads((read_dir / catalog_module.STATE_FILENAME).read_text(encoding="utf-8"))
+    assert read_state["profile_ids"] == ["read-old"]
 
 
 # --- AC6: isolation — no other capability's directory moves -------------------

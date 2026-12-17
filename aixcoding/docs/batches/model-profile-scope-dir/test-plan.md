@@ -9,10 +9,12 @@
 
 测试对象：
 
+- `src/chrys/kernel/aixcoding/model_scope.py::default_fallback_dir()` —— scope 契约与默认回退判定。
 - `src/chrys/kernel/aixcoding/model_paths.py::read_model_profiles_dir()` / `write_model_profiles_dir()`
   —— 读写分离的目录解析核心与 `ModelProfileScopeError`。
-- 两处上游挂点（`registry::_default_user_dir` 读、`serializer::_user_profiles_dir` 写）与
-  `catalog::catalog_directory()` / `catalog_write_directory()` —— 委托是否生效、降级是否安全。
+- 两处上游挂点（`registry::_default_user_dir` 读、`serializer::_user_profiles_dir` 写）、
+  `catalog::catalog_directory()` / `catalog_write_directory()` / `apply_catalog()` ——
+  委托是否生效、降级与 state 目录是否安全。
 
 **行为锚定（DEVELOPMENT.md §5）**：上游锚点 `get_platform()` 不被 mock；目录解析断言走真实
 platform 单例，用 `dataclasses.replace` 把 `config_dir` 重定向到临时沙箱，断言实际解析出的路径。
@@ -37,6 +39,10 @@ helper 内的 `os.environ` 用 monkeypatch 设值/清值。mock 仅允许用于�
 | AC6 隔离：其它能力目录不变 | `test_model_profile_scope_paths.py::test_other_capability_dirs_unchanged` | 行为锚定 |
 | AC7 不 mock 锚点本身 | 全组测试统一形态（monkeypatch env + `dataclasses.replace` platform） | 单元 |
 | 变量名契约 | `test_model_profile_scope_paths.py::test_scope_env_name` | 单元 |
+| scope 契约：默认回退判定（仅默认 scope 返回目录） | `test_model_profile_scope_paths.py::test_default_fallback_dir_only_for_default_scope` | 单元 |
+| catalog 读侧降级与上游 hook 边界一致 | `test_model_profile_scope_paths.py::test_catalog_consumer_fallback_matches_upstream_hooks` | 行为锚定 |
+| `apply_catalog` 读写分叉时 previous state 取自写侧 | `test_model_profile_scope_paths.py::test_apply_catalog_reads_previous_state_from_write_directory` | 行为锚定 |
+| 真实 `apply_catalog` 入口在 helper import 失败：默认 scope 回退写、显式/未知 scope 转 `ModelCatalogError` 且共享目录零变化 | `test_model_profile_scope_paths.py::test_apply_catalog_import_failure_degrades_only_for_default_scope` | 行为锚定 |
 
 **AC6 隔离断言细化**（逐项断言作用域设置前后解析结果逐字一致）：
 

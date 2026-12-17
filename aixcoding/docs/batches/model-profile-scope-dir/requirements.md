@@ -37,7 +37,8 @@
 - [x] AC2 未设置或设为 `icoding` 时行为与现状一致（`<config_dir>/models`），旧数据可见。
 - [x] AC3 未知作用域值记录 warning（同值每进程一次、双卷）后：读路径只读回退 `models`；写/删/
       catalog 同步拒绝并返回明确失败（抛 `ModelProfileScopeError` / 转 `ModelCatalogError`），
-      进程不退出。
+      进程不退出。已知缺口（本 PR 不新增上游文件，列 follow-up）：ACP 写/删仍归 `internal_error`；
+      TUI 新建/克隆/空列表自动建档未捕获该异常。
 - [x] AC4 单一事实源：三处消费点经同一 helper 得到同一路径，profile 与 state 不分家。
 - [x] AC5 降级安全：默认作用域（未设置/`icoding`）下 helper import 失败或抛错时两处上游挂点回退
       原 `models`；**显式非默认作用域**下 helper 失效时不回退共享 `models`，当前操作失败。
@@ -54,3 +55,7 @@
 - 环境变量旧名 `CHRYS_MODEL_PROFILES_SCOPE` 已按 ADR-0009 改为 `AIXCODING_MODEL_PROFILES_SCOPE`，
   桌面端需同步；未保留旧名兼容期。
 - 过渡期双写何时取消，取决于所有受支持 iCode 版本升级完成的时间点（后续独立变更）。
+- **follow-up（本 PR 不新增上游文件）**：TUI 新建/克隆/空列表自动建档捕获 `ModelProfileScopeError`
+  并 toast（需改 `screen.py`）；ACP 写/删未知 scope 转 `AcpSessionError` → `invalid_params`
+  （需改 `session_manager.py`）；显式非默认 scope + helper 失效时 TUI 启动 fail-fast 已接受。
+  ACP 错误类别当前不理想，唯数据安全不受影响（写侧仍拒绝）。

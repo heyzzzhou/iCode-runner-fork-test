@@ -8,7 +8,7 @@
 - 责任人：施利利
 - 状态：已确认
 - 确认日期：2026-12-17
-- 确认意见：（可选；审阅中形成的判断、附加条件或保留）
+- 确认意见：已确认更新
 
 ## 方案概述
 
@@ -20,7 +20,12 @@ Windows/POSIX 差异；路径规则由 iCode 侧统一拥有。
 桌面端 ACP 子进程 env: AIXCODING_MODEL_PROFILES_SCOPE=aixcodingDesktop
         │
         ▼
-定制包 src/chrys/kernel/aixcoding/model_paths.py（新，单一事实源）
+定制包 src/chrys/kernel/aixcoding/model_scope.py（scope 契约 + 默认回退判定）
+    SCOPE_ENV / 作用域→目录名映射；default_fallback_dir() -> Path | None
+        未设置 / icoding → <config_dir>/models；显式非默认/未知 → None（必须抛错）
+        │
+        ▼
+定制包 src/chrys/kernel/aixcoding/model_paths.py（目录解析）
     read_model_profiles_dir() -> Path   （读侧）
         未设置 / icoding      → <config_dir>/models
         aixcodingDesktop      → <config_dir>/aixcodingDesktopModels
@@ -36,14 +41,18 @@ Windows/POSIX 差异；路径规则由 iCode 侧统一拥有。
 ```
 
 三个消费点全部委托给同一个 helper，读/写/同步三面同目录，`.catalog-state.json` 随 profile
-一起进 `aixcodingDesktopModels`。上游只留两个「函数内 lazy import」挂点，业务逻辑（作用域映射、
-读写分离降级）全部在定制包；未知 scope 读可用、写必拒，显式非默认 scope 下 helper 失效不回退
-共享 `models`（见 ADR `model-profile-scope-dir--write-isolated-fallback`）。
+一起进 `aixcodingDesktopModels`。上游只留两个「函数内 lazy import」挂点：正常走 `model_paths`
+的读写解析，失败时在 `except` 调 `model_scope.default_fallback_dir()`；作用域常量、映射与默认
+作用域判定全部在定制包，上游不含环境变量名或业务判断。未知 scope 读可用、写必拒，显式非默认
+scope 下 helper 失效不回退共享 `models`（见 ADR `model-profile-scope-dir--write-isolated-fallback`）。
+`_catalog_dir()` 是写侧唯一转换点：未知 scope `ModelProfileScopeError` 与 helper 不可用/失效的显式
+非默认 scope 均转 `ModelCatalogError`；`apply_catalog()` 不提前 import helper，且把已解析写侧目录
+传给 `write_catalog_state()`。
 
 - **零上游改动做不到**：`config_dir` 无环境变量覆盖入口（`foundation/platform/__init__.py`
   的 `conventional_config_dir()` 写死 `~/.chrys` / `%APPDATA%/chrys`），三处路径各自硬拼，
   无现成启动钩子可在 helper 返回前注入。详见备选对比。
-- **上游接触面**：2 个文件、两个私有函数体，约 +20/−4 行（含按 scope 判定的降级分支）。
+- **上游接触面**：2 个文件（两个私有函数体挂点），约 +24/−6 行（含调用默认回退判定的 `except`）。
 
 ### 影响面硬约束（责任人 2026-12-17 指示）
 
@@ -87,32 +96,38 @@ Windows/POSIX 差异；路径规则由 iCode 侧统一拥有。
 | ④ 改 `config_dir` 本身（env 覆盖根配置目录） | 一处改动覆盖全部 | 牵动 settings/session/agent/trajectory 全盘；签名与缓存机制要改；副作用远大于目标 | ≥2 文件 × 核心 platform × 高耦合 | 否决：改动面爆炸 |
 | ⑤ 让桌面端双写但 iCode 永远读 `models` | iCode 零改动 | 放弃隔离目标；catalog state 仍污染 `models`；与双方约定冲突 | 0 | 否决：不满足需求 |
 
-**R1 非侵入结论**：必须改上游，但收敛为 2 个函数体、各一个 lazy+import 降级挂点；业务逻辑
-全部外置定制包。两个挂点分散是因为 `registry.py`（读）与 `serializer.py`（写/删）是两条独立
-调用链、无共同可拦截点；按 R1「上游扩展点分散时跟随其结构分散接线」处理，不强行造第三处。
+**R1 非侵入结论**：必须改上游，收敛为两个模型目录函数体的 lazy+import 降级挂点；业务逻辑
+（作用域映射、默认回退判定）全部外置定制包。两个挂点分散是因为 `registry.py`（读）与
+`serializer.py`（写/删）是两条独立调用链、无共同可拦截点；按 R1「上游扩展点分散时跟随其结构
+分散接线」处理，不强行造第三处。未知 scope 的 ACP 错误类别映射与 TUI 新建/克隆/自动建档的写失败
+提示列为 follow-up（责任人决定本 PR 不新增上游文件，详见 requirements 开放问题）。
 
 ## 上游改动清单（R2）
 
 | # | 文件 | 改什么 | 预估行数 | 标记注释位置 |
 |---|---|---|---|---|
-| 1 | `src/chrys/service/profiles/models/registry.py` | `_default_user_dir()`（`:22-25`）改为 lazy import kernel helper `read_model_profiles_dir` 并调用；失败时仅默认作用域（env 未设置/`icoding`）回退 `get_platform().config_dir / "models"`，显式非默认作用域直接抛错 | +9/−2 | 函数体上方一行 `# AIxCoding model scope: delegate dir to custom helper (src/chrys/kernel/aixcoding/model_paths)` |
-| 2 | `src/chrys/service/profiles/models/serializer.py` | `_user_profiles_dir()`（`:44-48`）同构改为 lazy import kernel helper `write_model_profiles_dir`；失败时仅默认作用域回退，显式非默认作用域直接抛错 | +9/−2 | 函数体上方一行同上标记 |
+| 1 | `src/chrys/service/profiles/models/registry.py` | `_default_user_dir()`（`:22-34`）改为 lazy import kernel helper `read_model_profiles_dir` 并调用；失败时在 `except` 调 kernel helper `model_scope.default_fallback_dir()`：默认作用域（未设置/`icoding`）返回 `config_dir / "models"` 回退，显式非默认/未知作用域返回 `None` 后重新抛出原异常 | +12/−3 | 函数体上方一行 `# AIxCoding model scope: delegate dir to custom helper (src/chrys/kernel/aixcoding/model_paths)` |
+| 2 | `src/chrys/service/profiles/models/serializer.py` | `_user_profiles_dir()`（`:44-57`）同构改为 lazy import kernel helper `write_model_profiles_dir`；失败时同样调 `model_scope.default_fallback_dir()`，仅默认作用域回退，显式非默认作用域重新抛错 | +12/−3 | 函数体上方一行同上标记 |
 
 **R1 细则二（逐行归属，必答）**：
 
-- 两条挂点行均为接线行，无法外置：上游私有函数被同模块多处直接调用（`:48`/`:94`、`:56`/`:71`），
-  定制包不能自己注册进这些调用点；业务逻辑已全部外置到 `model_paths.py`。
+- 两条挂点行均为接线行，无法外置：上游私有函数被同模块多处直接调用（`:57`/`:103`、`:65`/`:80`），
+  定制包不能自己注册进这些调用点；作用域契约、映射与降级判定已全部外置到 `model_scope.py` /
+  `model_paths.py`，上游仅剩 lazy import 与调用。
 - 落点选择理由：helper 只依赖 `get_platform()`（foundation）+ 标准库，按 R9 最低容纳档落
-  `kernel/aixcoding/model_paths.py`；service 侧（catalog）与上游挂点均可直接 import（上游走 lazy）。
-- 降级分支必须留上游：默认作用域失败回退原 `models`、显式非默认作用域失败抛错；该安全底线
-  无法由定制包接管，且上游文案只做环境变量值的默认作用域判断。
+  `kernel/aixcoding/model_scope.py` 与 `kernel/aixcoding/model_paths.py`；service 侧（catalog）与
+  上游挂点均可直接 import（上游走 lazy）。拆分理由：`model_scope.py` 仅依赖标准库，使
+  `model_paths` import 失败时上游仍可导入并判定“默认作用域可安全回退、显式非默认 scope 抛错”。
+- 降级入口留上游（`except` 调用 `model_scope.default_fallback_dir()`），但“仅默认作用域可回退、
+  显式非默认/未知 scope 返回 `None` 并重新抛错”的判定在定制包；上游不出现环境变量名。
 
 ## 定制包新增（R4/R9）
 
 | 文件 | 内容 | 档位判定 |
 |---|---|---|
-| `src/chrys/kernel/aixcoding/model_paths.py`（新） | `SCOPE_ENV = "AIXCODING_MODEL_PROFILES_SCOPE"`；`read_model_profiles_dir()`：未知值 warning + 回退 `models`；`write_model_profiles_dir()`：未知值 warning + 抛 `ModelProfileScopeError`；映射未设置/`icoding`→`models`，`aixcodingDesktop`→`aixcodingDesktopModels`，目录根为 `get_platform().config_dir`；非法值 warning 按 §9 双卷 | 依赖：`get_platform`（foundation）+ `os` + `logging`，符合 R9 最低容纳档 kernel |
-| `src/chrys/service/aixcoding/models/catalog.py`（改） | `catalog_directory()` 走读侧、新增 `catalog_write_directory()` 走写侧；`write_catalog_state()` 与 `apply_catalog()` 用写侧（未知 scope 转 `ModelCatalogError` 拒绝） | 定制文件，零 R2/R3 义务 |
+| `src/chrys/kernel/aixcoding/model_scope.py`（新） | `SCOPE_ENV = "AIXCODING_MODEL_PROFILES_SCOPE"`、作用域映射常量、`default_fallback_dir() -> Path | None`（仅默认作用域未设置/`icoding` 返回 `config_dir/models`，显式非默认/未知 scope 返回 `None`）；仅标准库 + lazy `get_platform` | 依赖：标准库 + `get_platform`（foundation），kernel 档（R9） |
+| `src/chrys/kernel/aixcoding/model_paths.py`（新） | 复用 `model_scope` 常量；`read_model_profiles_dir()`：未知值 warning + 回退 `models`；`write_model_profiles_dir()`：未知值 warning + 抛 `ModelProfileScopeError`；映射未设置/`icoding`→`models`，`aixcodingDesktop`→`aixcodingDesktopModels`，目录根为 `get_platform().config_dir`；非法值 warning 按 §9 双卷 | 依赖：`get_platform`（foundation）+ `os` + `logging` + 同包 `model_scope`，符合 R9 最低容纳档 kernel |
+| `src/chrys/service/aixcoding/models/catalog.py`（改） | `_catalog_dir()` 读侧/写侧分别调 `read/write_model_profiles_dir()`；失败时调 `model_scope.default_fallback_dir()`；`write_catalog_state()` 与 `apply_catalog()` 用写侧（未知 scope 转 `ModelCatalogError` 拒绝），`apply_catalog` 的 `previous_state` 也按写侧已解析目录读取 | 定制文件，零 R2/R3 义务 |
 | `src/chrys/service/aixcoding/models/__init__.py`（视情） | docstring 补记 model_paths（定制文件，随改） | — |
 
 定制测试（`aixcoding/tests/models/test_model_profile_scope_paths.py`，新）：
@@ -130,7 +145,7 @@ Windows/POSIX 差异；路径规则由 iCode 侧统一拥有。
 
 | 上游行为 | 我方依赖方式 | 假设失效时的表现 |
 |---|---|---|
-| `_default_user_dir()` / `_user_profiles_dir()` 是本模块内路径的唯一拼装点，调用方都在同文件内（`:48`/`:94`、`:56`/`:71`） | 改函数体一处即可覆盖读/写两侧全部调用 | 上游新增别的拼装点或改用别的 entry → 新路径漏切，`--strict` 不报（无 marker 漂移），须靠行为测试发现 |
+| `_default_user_dir()` / `_user_profiles_dir()` 是本模块内路径的唯一拼装点，调用方都在同文件内（`:57`/`:103`、`:65`/`:80`） | 改函数体一处即可覆盖读/写两侧全部调用 | 上游新增别的拼装点或改用别的 entry → 新路径漏切，`--strict` 不报（无 marker 漂移），须靠行为测试发现 |
 | `get_platform()` 返回 `config_dir`（`functools.cache` 单例） | helper 以它为根拼目录；测试用 `dataclasses.replace` 重定向 | 上游改名/去掉该字段 → import 或属性错误；默认作用域回退 `models`，显式非默认作用域当前操作失败 |
 | 上游无 `AIXCODING_MODEL_PROFILES_SCOPE` 同名占用（已确认：只有 `CHRYS_MODEL_PROFILE` 表当前选中 id） | 用新变量名承载作用域（AIXCODING_* 符合 ADR-0009） | 上游或桌面端占用同名且语义不同 → 误解析，须双方约定锁名 |
 | 桌面端传值严格为 `icoding` / `aixcodingDesktop` | 未知值读回退、写拒绝（warning 可查） | 桌面端写入别名（如 `aicode`）→ 读旧数据回退 `models`，写/同步明确失败不污染共享目录；R8 双方在协议文档锁值 |
@@ -141,8 +156,9 @@ Windows/POSIX 差异；路径规则由 iCode 侧统一拥有。
 
 | id | 落点 | marker 锚 | 预期计数 | anchor | risk | removal_condition |
 |---|---|---|---|---|---|---|
-| model-profile-scope-dir:registry-dir | src/chrys/service/profiles/models/registry.py | AIxCoding model scope: delegate dir to custom helper | 1 | `_default_user_dir()` 的函数体（被 `:48`/`:94` 调用） | 低：上游重写该函数时挂点漂移，`--strict` 报计数不符；diff ≤15 行 | 〔上游等价〕上游原生提供按环境变量切模型目录的入口；〔政策变更〕双方取消隔离、回退单目录 |
-| model-profile-scope-dir:serializer-dir | src/chrys/service/profiles/models/serializer.py | AIxCoding model scope: delegate dir to custom helper | 1 | `_user_profiles_dir()` 的函数体（被 `:56`/`:71` 调用） | 低：同上，与 registry 点同生共死 | 随 `registry-dir`（孪生语义点，同批退役） |
+| model-profile-scope-dir:registry-dir | src/chrys/service/profiles/models/registry.py | AIxCoding model scope: delegate dir to custom helper | 1 | `_default_user_dir()` 的函数体（被 `:57`/`:103` 调用） | 低：上游重写该函数时挂点漂移，`--strict` 报计数不符；diff ≤15 行 | 〔上游等价〕上游原生提供按环境变量切模型目录的入口；〔政策变更〕双方取消隔离、回退单目录 |
+| model-profile-scope-dir:serializer-dir | src/chrys/service/profiles/models/serializer.py | AIxCoding model scope: delegate dir to custom helper | 1 | `_user_profiles_dir()` 的函数体（被 `:65`/`:80` 调用） | 低：同上，与 registry 点同生共死 | 随 `registry-dir`（孪生语义点，同批退役） |
+
 
 ## 风险与最坏情况
 
@@ -172,4 +188,5 @@ Windows/POSIX 差异；路径规则由 iCode 侧统一拥有。
 `ADR-model-profile-scope-dir--scope-env-contract.md`；PR #189 评审后按
 `ADR-model-profile-scope-dir--write-isolated-fallback.md` 修订：变量名改
 `AIXCODING_MODEL_PROFILES_SCOPE`、helper 落 kernel、读写分离降级（未知 scope 读回退/写拒绝，
-显式非默认 scope helper 失效不回退共享目录）。旧 ADR 已标被取代，新 ADR 待责任人签认。
+显式非默认 scope helper 失效不回退共享目录）。旧 ADR 已标被取代，新 ADR 已由责任人签认
+（2026-12-17）。

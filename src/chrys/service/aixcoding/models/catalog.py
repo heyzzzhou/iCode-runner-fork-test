@@ -242,23 +242,37 @@ def _catalog_dir(*, write: bool) -> Path:
     Default scope (unset/``icoding``) falls back to the stock ``models`` dir when
     the helper is unavailable, matching the two upstream hooks; an explicit
     non-default scope propagates the failure instead of silently using shared
-    storage.  Unknown scope on the write side propagates ModelProfileScopeError.
+    storage.  Write-side refusals (unknown scope or explicit-scope helper
+    failure) surface as :class:`ModelCatalogError`; read-side keeps the
+    underlying error.
     """
-    from chrys.foundation.platform import get_platform
-
     try:
         from chrys.kernel.aixcoding import model_paths
-    except Exception:
-        if os.environ.get("AIXCODING_MODEL_PROFILES_SCOPE") in (None, "icoding"):
-            return get_platform().config_dir / "models"
+    except Exception as exc:
+        from chrys.kernel.aixcoding.model_scope import default_fallback_dir
+
+        fallback = default_fallback_dir()
+        if fallback is not None:
+            return fallback
+        if write:
+            raise ModelCatalogError(f"模型目录写入不可用：{exc}") from exc
         raise
     try:
-        return model_paths.write_model_profiles_dir() if write else model_paths.read_model_profiles_dir()
-    except model_paths.ModelProfileScopeError:
-        raise
-    except Exception:
-        if os.environ.get("AIXCODING_MODEL_PROFILES_SCOPE") in (None, "icoding"):
-            return get_platform().config_dir / "models"
+        if write:
+            return model_paths.write_model_profiles_dir()
+        return model_paths.read_model_profiles_dir()
+    except model_paths.ModelProfileScopeError as exc:
+        if not write:
+            raise
+        raise ModelCatalogError(str(exc)) from exc
+    except Exception as exc:
+        from chrys.kernel.aixcoding.model_scope import default_fallback_dir
+
+        fallback = default_fallback_dir()
+        if fallback is not None:
+            return fallback
+        if write:
+            raise ModelCatalogError(f"模型目录写入不可用：{exc}") from exc
         raise
 
 
@@ -320,9 +334,7 @@ def catalog_url() -> str:
     return f"{base.rstrip('/')}{CATALOG_PATH}" if base else ""
 
 
-def read_catalog_state() -> CatalogState | None:
-    """Return the persisted state of the last successful sync, if any."""
-    path = catalog_state_path()
+def _read_catalog_state_at(path: Path) -> CatalogState | None:
     try:
         raw = json.loads(path.read_text(encoding="utf-8"))
     except OSError, ValueError:
@@ -338,9 +350,18 @@ def read_catalog_state() -> CatalogState | None:
     )
 
 
-def write_catalog_state(state: CatalogState) -> None:
-    """Persist *state* next to the profiles it describes."""
-    path = catalog_write_directory() / STATE_FILENAME
+def read_catalog_state() -> CatalogState | None:
+    """Return the persisted state of the last successful sync, if any."""
+    return _read_catalog_state_at(catalog_state_path())
+
+
+def write_catalog_state(state: CatalogState, *, directory: Path | None = None) -> None:
+    """Persist *state* next to the profiles it describes.
+
+    *directory* lets a caller that already resolved the write-side directory
+    (``apply_catalog``) reuse it, so profiles and state never resolve apart.
+    """
+    path = (directory if directory is not None else catalog_write_directory()) / STATE_FILENAME
     path.parent.mkdir(parents=True, exist_ok=True)
     payload = {
         "version": state.version,
@@ -945,13 +966,8 @@ def apply_catalog(catalog: ModelCatalog, *, source: str = SOURCE_REMOTE) -> Cata
     if not catalog.items:
         raise ModelCatalogError("不能应用空模型目录。")
 
-    from chrys.kernel.aixcoding.model_paths import ModelProfileScopeError
-
-    try:
-        directory = catalog_write_directory()
-    except ModelProfileScopeError as exc:
-        raise ModelCatalogError(str(exc)) from exc
-    previous_state = read_catalog_state()
+    directory = catalog_write_directory()
+    previous_state = _read_catalog_state_at(directory / STATE_FILENAME)
     previous_ids = previous_state.profile_ids if previous_state else ()
     # Classify before writing: a file is server-owned only when it carries the
     # marker. Everything else is the user's own and survives this sync. Collect
@@ -1025,7 +1041,8 @@ def apply_catalog(catalog: ModelCatalog, *, source: str = SOURCE_REMOTE) -> Cata
                 source=source,
                 profile_ids=catalog.profile_ids(),
                 default_profile_id=catalog.default_profile_id,
-            )
+            ),
+            directory=directory,
         )
         # First-upgrade clear runs only after the whole publish succeeded (R5/B):
         # an OSError in staging/replace/state leaves old files intact for retry,
