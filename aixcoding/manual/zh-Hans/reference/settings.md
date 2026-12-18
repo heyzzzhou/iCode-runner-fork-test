@@ -90,7 +90,7 @@ llm:
 
 | YAML 键 | 环境变量 | 默认值 | 类型、取值与效果 |
 | --- | --- | --- | --- |
-| `session.title.auto` | `CHRYS_SESSION_TITLE_AUTO` | `true` | 布尔值；通过额外模型请求自动生成会话标题。手动设置标题后，不再自动更新该会话标题 |
+| `session.title.auto` | `CHRYS_SESSION_TITLE_AUTO` | `false` | 布尔值；通过额外模型请求自动生成会话标题。手动设置标题后，不再自动更新该会话标题 |
 | `storage.session_root_dir` | `CHRYS_SESSION_ROOT_DIR` | 未指定 | 路径字符串；默认使用用户配置目录，实际会话位于根目录下的 `sessions` 子目录；支持 `~`，建议使用绝对路径 |
 | `rollback.snapshots_keep` | `CHRYS_ROLLBACK_SNAPSHOTS_KEEP` | `20` | 整数；每个会话保留的回滚快照数，最小 `1`；超出后删除较早快照 |
 | `mutations.snapshot.max_file_mb` | `CHRYS_MUTATION_SNAPSHOT_MAX_FILE_MB` | `50` | 整数；单个文件备份的大小上限，单位 MiB。`0` 或负数取消大小限制；超限文件仍记录为有改动，但不备份内容，无法据此显示差异或恢复文件 |

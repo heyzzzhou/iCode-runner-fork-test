@@ -90,7 +90,7 @@ Working directory settings, working directory hooks, and working directory skill
 
 | YAML key | Environment variable | Default | Type, values, and effect |
 | --- | --- | --- | --- |
-| `session.title.auto` | `CHRYS_SESSION_TITLE_AUTO` | `true` | Boolean; automatically generate session titles through additional model requests. Once you set a title manually, that session's title is no longer updated automatically |
+| `session.title.auto` | `CHRYS_SESSION_TITLE_AUTO` | `false` | Boolean; automatically generate session titles through additional model requests. Once you set a title manually, that session's title is no longer updated automatically |
 | `storage.session_root_dir` | `CHRYS_SESSION_ROOT_DIR` | Unset | Path string; defaults to the user configuration directory. Sessions are stored in a `sessions` subdirectory under this root. Supports `~`; an absolute path is recommended |
 | `rollback.snapshots_keep` | `CHRYS_ROLLBACK_SNAPSHOTS_KEEP` | `20` | Integer; number of rollback snapshots to retain per session, with a minimum of `1`. Older snapshots are deleted when the limit is exceeded |
 | `mutations.snapshot.max_file_mb` | `CHRYS_MUTATION_SNAPSHOT_MAX_FILE_MB` | `50` | Integer; maximum size of an individual file backup, in MiB. `0` or a negative value removes the size limit. Files above the limit are still recorded as changed, but their content is not backed up, so that record cannot be used to display a diff or restore the file |
