@@ -60,7 +60,7 @@ AIxCoding-CLI keeps its data in `~/.chrys` (`%APPDATA%\chrys` on Windows): your 
 
 ## 2. Start AIxCoding-CLI in a working directory
 
-Open a terminal (e.g. PowerShell on Windows) and enter the `aixcoding-cli` command to start AIxCoding-CLI.
+Open a terminal (PowerShell on Windows) and enter the `aixcoding-cli` command to start AIxCoding-CLI.
 
 To start it in a specific working directory, first go to that directory:
 
