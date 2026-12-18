@@ -4,19 +4,22 @@
 
 ## 1. 校验你下载的包
 
-校验对象是**下载的安装包文件**，不是已安装的程序。先在文件管理器或终端中进入安装包所在的下载目录，再用 SHA256 比对本地文件与发布方提供的 SHA256 清单中的对应条目。命令中的 `<platform>` 和 `<version>` 是占位符，请替换为实际文件名中的平台和版本号（平台包名见 README 安装表）：
+校验对象是**下载的安装包文件**，不是已安装的程序。先在文件管理器或终端中进入安装包所在的下载目录，再用 SHA256 比对本地文件与发布方提供的 SHA256 清单中的对应条目。命令中的 `<platform>` 和 `<version>` 是占位符，请替换为实际文件名中的平台和版本号（各平台安装包的下载地址见[开始使用 AIxCoding-CLI](getting-started.md#开始使用-aixcoding-cli)）：
 
 ```bash
-# Linux / macOS（在下载目录执行）
-sha256sum aixcoding-cli-<platform>-v<version>-offline.tar.gz
+# Linux（在下载目录执行）
+sha256sum AIxCoding-cli-<platform>-v<version>.deb
+
+# macOS（在下载目录执行）
+sha256sum AIxCoding-cli-<platform>-v<version>.pkg
 
 # Windows（在下载目录执行，PowerShell）
-Get-FileHash .\aixcoding-cli-<platform>-v<version>-offline.zip -Algorithm SHA256
+Get-FileHash .\AIxCoding-cli-<platform>-v<version>.exe -Algorithm SHA256
 ```
 
 以校验 v0.38.1 版本的安装包为例（哈希值均为示意）：
 
-**Windows**（PowerShell，校验 Windows x86-64 安装包）：
+**Windows**（PowerShell，校验 Windows x64 安装包）：
 
 ```powershell
 cd C:\Users\<用户名>\Downloads
@@ -29,7 +32,7 @@ Algorithm       Hash                                                            
 SHA256          A1B2C3D4E5F60718293A4B5C6D7E8F90A1B2C3D4E5F60718293A4B5C6D7E8F...  C:\Users\<用户名>\Downloads\aixcoding-cli-...
 ```
 
-**Linux / macOS**（校验 Linux x86-64 安装包）：
+**Linux**（校验 Linux x64 安装包）：
 
 ```bash
 cd ~/Downloads

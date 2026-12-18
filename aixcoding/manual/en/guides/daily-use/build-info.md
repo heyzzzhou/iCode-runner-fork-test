@@ -4,19 +4,22 @@ Every release package carries automatically generated provenance information, so
 
 ## 1. Verify the package you downloaded
 
-The verification target is the **downloaded installer file**, not the installed program. First enter the download directory containing the installer in a file manager or terminal, then compare the local file against the corresponding entry in the publisher's SHA256 manifest using SHA256. `<platform>` and `<version>` in the commands are placeholders; replace them with the platform and version from the actual file name (see the README install table for package names):
+The verification target is the **downloaded installer file**, not the installed program. First enter the download directory containing the installer in a file manager or terminal, then compare the local file against the corresponding entry in the publisher's SHA256 manifest using SHA256. `<platform>` and `<version>` in the commands are placeholders; replace them with the platform and version from the actual file name (see [Install AIxCoding-CLI](getting-started.md#install-aixcoding-cli) for the download URLs of each platform):
 
 ```bash
-# Linux / macOS (run in the download directory)
-sha256sum aixcoding-cli-<platform>-v<version>-offline.tar.gz
+# Linux (run in the download directory)
+sha256sum AIxCoding-cli-<platform>-v<version>.deb
+
+# macOS (run in the download directory)
+sha256sum AIxCoding-cli-<platform>-v<version>.pkg
 
 # Windows (run in the download directory, PowerShell)
-Get-FileHash .\aixcoding-cli-<platform>-v<version>-offline.zip -Algorithm SHA256
+Get-FileHash .\AIxCoding-cli-<platform>-v<version>.exe -Algorithm SHA256
 ```
 
 As an example of verifying the v0.38.1 installer (hash values are illustrative):
 
-**Windows** (PowerShell, verifying the Windows x86-64 installer):
+**Windows** (PowerShell, verifying the Windows x64 installer):
 
 ```powershell
 cd C:\Users\<username>\Downloads
