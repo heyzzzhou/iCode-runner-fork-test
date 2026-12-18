@@ -6,33 +6,39 @@ Enter `/workspace new <name>` to create a workspace for related folders and conv
 
 ## 1. Install AIxCoding-CLI
 
-AIxCoding-CLI provides prebuilt offline packages for macOS, Linux and Windows. Each package already bundles Python and all runtime dependencies, so you do not need to install Python separately.
+AIxCoding-CLI ships six installers with all runtime dependencies bundled. Before installing, download the matching one for your system from the mirror site (the table uses 0.38.1 as an example; for other versions, replace `0.38.1` in the URL and file name with the actual version number):
 
-In the commands below, `<version>` and `<architecture>` are placeholders. Replace them with the actual values from the filename you downloaded.
+| Platform | Download URL |
+| --- | --- |
+| Windows x64 | `http://aicoding.s.bocsys.cn/aixcoding/file/aixcoding/releases/cli/0.38.1/AIxCoding-cli-windows-x64-v0.38.1.exe` |
+| Windows ARM64 | `http://aicoding.s.bocsys.cn/aixcoding/file/aixcoding/releases/cli/0.38.1/AIxCoding-cli-windows-arm64-v0.38.1.exe` |
+| macOS (Intel) | `http://aicoding.s.bocsys.cn/aixcoding/file/aixcoding/releases/cli/0.38.1/AIxCoding-cli-macos-x64-v0.38.1.pkg` |
+| macOS (Apple silicon) | `http://aicoding.s.bocsys.cn/aixcoding/file/aixcoding/releases/cli/0.38.1/AIxCoding-cli-macos-arm64-v0.38.1.pkg` |
+| Kylin OS / UnionTech OS (x64) | `http://aicoding.s.bocsys.cn/aixcoding/file/aixcoding/releases/cli/0.38.1/AIxCoding-cli-linux-x64-v0.38.1.deb` |
+| Kylin OS / UnionTech OS (ARM64) | `http://aicoding.s.bocsys.cn/aixcoding/file/aixcoding/releases/cli/0.38.1/AIxCoding-cli-linux-arm64-v0.38.1.deb` |
+
+### Windows
+
+1. Double-click the downloaded installer. If Windows reports that Smart App Control blocked the app because it may be unsafe, turn Smart App Control off first: open Settings → Privacy & security → Windows Security → App & browser control → Smart App Control settings, choose Off, and then run the installer again.
+2. In the setup wizard, choose the installation location and click **Install** to start.
+3. On the final page you can select Run AIxCoding and Create a desktop shortcut, then click Finish to close the installer.
+4. If you did not select Run AIxCoding, open a new terminal.
 
 ### macOS
 
-Choose `aixcoding-cli-macos-aarch64-v<version>-offline.tar.gz` for Apple silicon or `aixcoding-cli-macos-x86_64-v<version>-offline.tar.gz` for Intel, then run the following in your download directory:
+1. Double-click the downloaded `.pkg` package to open the Install AIxCoding-CLI wizard, which walks through the Introduction, Destination Select and Installation Type pages.
+2. If macOS says the package cannot be opened because Apple cannot verify the software, open System Settings → Privacy & Security, allow the package to run under Security, and then open the package again.
+3. On the Installation Type page click Install, and click Close once the installer reports that the installation succeeded.
 
-```bash
-tar xzf aixcoding-cli-macos-<architecture>-v<version>-offline.tar.gz
-chmod +x ./aixcoding-cli
-./aixcoding-cli install
-```
+### Kylin OS / UnionTech OS
 
-### Linux
+1. Double-click the downloaded `.deb` package to open the installer.
+2. When the installer says that authentication is required to install the package, select your user, enter your password, and click Authorize.
+3. Click Install and wait until it reports that the installation succeeded; if it says the same version is already installed, you can click Reinstall.
 
-Choose `aixcoding-cli-linux-x86_64-v<version>-offline.tar.gz` or `aixcoding-cli-linux-aarch64-v<version>-offline.tar.gz` for your processor, then run the following in your download directory:
+### Online installation
 
-```bash
-tar xzf aixcoding-cli-linux-<architecture>-v<version>-offline.tar.gz
-chmod +x ./aixcoding-cli
-./aixcoding-cli install
-```
-
-The Linux x86-64 package requires glibc 2.17 or later, and the ARM64 package requires glibc 2.18 or later. Distributions that provide only musl, such as Alpine Linux, are not supported by the prebuilt packages.
-
-You can also install online. macOS and Linux users can run the same command:
+You can also skip the installer download and install online with the install script. Linux and macOS users can run the same command:
 
 ```bash
 curl -fsSL http://aicoding.s.bocsys.cn/aixcoding/file/aixcoding/install.sh | bash
@@ -40,11 +46,7 @@ curl -fsSL http://aicoding.s.bocsys.cn/aixcoding/file/aixcoding/install.sh | bas
 
 By default the production package is installed; to install a test build, run `curl -fsSL http://aicoding.s.bocsys.cn/aixcoding/file/aixcoding/install.sh | bash -s -- --channel test`.
 
-To install on a machine without network access, copy `install.sh` and the offline package from the download page into the same directory and run `bash install.sh --from ./aixcoding-cli-<architecture>-v<version>-offline.tar.gz` (`.tar.gz` and `.zip` are supported; use `--sha256 <digest>` to verify the package).
-
-### Windows
-
-In PowerShell, run the following command to install the current Windows x86-64 package from the production channel:
+Windows users should run the following command in PowerShell to install the current package from the production channel:
 
 ```powershell
 irm http://aicoding.s.bocsys.cn/aixcoding/file/aixcoding/install.ps1 | iex
@@ -52,37 +54,14 @@ irm http://aicoding.s.bocsys.cn/aixcoding/file/aixcoding/install.ps1 | iex
 
 To install a test build, run `$env:AIXCODING_CHANNEL='test'` first, then run the command above. The installer attempts to add AIxCoding-CLI to the current user's `PATH`. Open a new terminal after installation.
 
-### Verify the installation
-
-```shell
-aixcoding-cli --version
-```
-
-The command should print the AIxCoding-CLI version number. On macOS or Linux, if your system cannot find `aixcoding-cli`, add `~/.local/bin` to `PATH` as the installer instructs; if the installer reported that `~/.local/bin/aixcoding-cli` already exists, that command starts another program; use the `chrys` command instead. On Windows, open a new terminal; if the installer reported that updating the user PATH failed, add `%LOCALAPPDATA%\chrys\bin` to your user `PATH` manually.
-
-> **About the start commands**: `aixcoding-cli` is the standard start command for this tool; `aixcoding` (created automatically by the install script) and `chrys` (the historical command name) are fully equivalent to it — typing any of them starts the same program. This guide consistently uses `aixcoding-cli`.
-
-### Uninstall AIxCoding-CLI
-
-Run:
-
-```shell
-aixcoding-cli uninstall
-```
-
-If you installed an offline package, the command lists what it will remove: the `aixcoding-cli` and `chrys` commands and the files the package unpacked. It removes them once you confirm. On Windows, it also removes AIxCoding-CLI from your user `PATH`, and the last files go a moment after the command exits. The package you downloaded stays where you saved it.
-
-AIxCoding-CLI keeps its data in `~/.chrys` (`%APPDATA%\chrys` on Windows): your settings, API keys, model profiles, agents, skills, sessions and more. Uninstalling keeps this folder. To delete it and everything in it as well, run `aixcoding-cli uninstall --purge`; if you save sessions in another folder, the `sessions` folder there is deleted too. Add `--yes` to skip the confirmation.
-
 ## 2. Start AIxCoding-CLI in a working directory
 
 Start this tutorial in a project managed with Git or one that you can safely restore. Before asking an agent to modify files, save any unsaved content and record existing changes with a Git commit. This lets you distinguish the agent's changes and restore the previous state if needed.
 
-In a terminal, go to the working directory and start AIxCoding-CLI:
+Start AIxCoding-CLI from a terminal with the `aixcoding-cli` command. Entering the working directory and starting it can be written on one line:
 
 ```shell
-cd <working-directory>
-aixcoding-cli
+cd <working-directory> && aixcoding-cli
 ```
 
 Replace `<working-directory>` with the actual path to your project. To switch directories after startup, see [Working directory](../guides/daily-use/workspaces.md).
