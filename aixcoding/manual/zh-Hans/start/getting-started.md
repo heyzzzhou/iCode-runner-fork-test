@@ -60,7 +60,7 @@ AIxCoding-CLI 的数据保存在 `~/.chrys`（Windows 上是 `%APPDATA%\chrys`�
 
 ## 2. 在工作目录中启动 AIxCoding-CLI
 
-打开终端（CMD、PowerShell 等），输入 `aixcoding-cli` 命令即可启动 AIxCoding-CLI。
+打开终端（Windows 的 PowerShell 等），输入 `aixcoding-cli` 命令即可启动 AIxCoding-CLI。
 
 如果要在指定的工作目录中启动，请先进入该目录：
 
