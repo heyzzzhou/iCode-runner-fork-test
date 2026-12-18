@@ -6,16 +6,16 @@ Enter `/workspace new <name>` to create a workspace for related folders and conv
 
 ## 1. Install AIxCoding-CLI
 
-AIxCoding-CLI ships six installers with all runtime dependencies bundled. Before installing, download the matching one for your system from the mirror site (the table uses 0.38.1 as an example; for other versions, replace `0.38.1` in the URL and file name with the actual version number):
+The CLI ships six installers. Before installing, download the matching one for your operating system from the download page `http://aicoding.s.bocsys.cn/#/homeDown/index`:
 
-| Platform | Download URL |
-| --- | --- |
-| Windows x64 | `http://aicoding.s.bocsys.cn/aixcoding/file/aixcoding/releases/cli/0.38.1/AIxCoding-cli-windows-x64-v0.38.1.exe` |
-| Windows ARM64 | `http://aicoding.s.bocsys.cn/aixcoding/file/aixcoding/releases/cli/0.38.1/AIxCoding-cli-windows-arm64-v0.38.1.exe` |
-| macOS (Intel) | `http://aicoding.s.bocsys.cn/aixcoding/file/aixcoding/releases/cli/0.38.1/AIxCoding-cli-macos-x64-v0.38.1.pkg` |
-| macOS (Apple silicon) | `http://aicoding.s.bocsys.cn/aixcoding/file/aixcoding/releases/cli/0.38.1/AIxCoding-cli-macos-arm64-v0.38.1.pkg` |
-| Kylin OS / UnionTech OS (x64) | `http://aicoding.s.bocsys.cn/aixcoding/file/aixcoding/releases/cli/0.38.1/AIxCoding-cli-linux-x64-v0.38.1.deb` |
-| Kylin OS / UnionTech OS (ARM64) | `http://aicoding.s.bocsys.cn/aixcoding/file/aixcoding/releases/cli/0.38.1/AIxCoding-cli-linux-arm64-v0.38.1.deb` |
+| Platform | Installer |
+|---|---|
+| Windows (x64) | `AIxCoding-cli-windows-x64-v<version>.exe` |
+| Windows (ARM64) | `AIxCoding-cli-windows-arm64-v<version>.exe` |
+| macOS (Intel) | `AIxCoding-cli-macos-x64-v<version>.pkg` |
+| macOS (Apple silicon) | `AIxCoding-cli-macos-arm64-v<version>.pkg` |
+| Kylin OS / UnionTech OS (x64) | `AIxCoding-cli-linux-x64-v<version>.deb` |
+| Kylin OS / UnionTech OS (ARM64) | `AIxCoding-cli-linux-arm64-v<version>.deb` |
 
 ### Windows
 
@@ -35,24 +35,6 @@ AIxCoding-CLI ships six installers with all runtime dependencies bundled. Before
 1. Double-click the downloaded `.deb` package to open the installer.
 2. When the installer says that authentication is required to install the package, select your user, enter your password, and click Authorize.
 3. Click Install and wait until it reports that the installation succeeded; if it says the same version is already installed, you can click Reinstall.
-
-### Online installation
-
-You can also skip the installer download and install online with the install script. Linux and macOS users can run the same command:
-
-```bash
-curl -fsSL http://aicoding.s.bocsys.cn/aixcoding/file/aixcoding/install.sh | bash
-```
-
-By default the production package is installed; to install a test build, run `curl -fsSL http://aicoding.s.bocsys.cn/aixcoding/file/aixcoding/install.sh | bash -s -- --channel test`.
-
-Windows users should run the following command in PowerShell to install the current package from the production channel:
-
-```powershell
-irm http://aicoding.s.bocsys.cn/aixcoding/file/aixcoding/install.ps1 | iex
-```
-
-To install a test build, run `$env:AIXCODING_CHANNEL='test'` first, then run the command above. The installer attempts to add AIxCoding-CLI to the current user's `PATH`. Open a new terminal after installation.
 
 ### Verify the installation
 
@@ -75,7 +57,6 @@ aixcoding-cli uninstall
 If you installed an offline package, the command lists what it will remove: the `aixcoding-cli` and `chrys` commands and the files the package unpacked. It removes them once you confirm. On Windows, it also removes AIxCoding-CLI from your user `PATH`, and the last files go a moment after the command exits. The package you downloaded stays where you saved it.
 
 AIxCoding-CLI keeps its data in `~/.chrys` (`%APPDATA%\chrys` on Windows): your settings, API keys, model profiles, agents, skills, sessions and more. Uninstalling keeps this folder. To delete it and everything in it as well, run `aixcoding-cli uninstall --purge`; if you save sessions in another folder, the `sessions` folder there is deleted too. Add `--yes` to skip the confirmation.
-
 
 ## 2. Start AIxCoding-CLI in a working directory
 

@@ -6,16 +6,16 @@
 
 ## 1. 安装 AIxCoding-CLI
 
-AIxCoding-CLI 提供以下六种安装包，已包含运行所需的全部依赖。安装之前，请从镜像站下载与电脑系统匹配的安装包（下表以 0.38.1 版为例；安装其他版本时，把地址与文件名中的 `0.38.1` 替换为实际版本号即可）：
+CLI 端提供以下六个安装包。安装之前，请先到下载页 `http://aicoding.s.bocsys.cn/#/homeDown/index`，根据电脑系统下载对应版本：
 
-| 平台 | 下载地址 |
-| --- | --- |
-| Windows x64 | `http://aicoding.s.bocsys.cn/aixcoding/file/aixcoding/releases/cli/0.38.1/AIxCoding-cli-windows-x64-v0.38.1.exe` |
-| Windows ARM64 | `http://aicoding.s.bocsys.cn/aixcoding/file/aixcoding/releases/cli/0.38.1/AIxCoding-cli-windows-arm64-v0.38.1.exe` |
-| macOS（Intel 芯片） | `http://aicoding.s.bocsys.cn/aixcoding/file/aixcoding/releases/cli/0.38.1/AIxCoding-cli-macos-x64-v0.38.1.pkg` |
-| macOS（Apple 芯片） | `http://aicoding.s.bocsys.cn/aixcoding/file/aixcoding/releases/cli/0.38.1/AIxCoding-cli-macos-arm64-v0.38.1.pkg` |
-| 银河麒麟 / 统信（x64） | `http://aicoding.s.bocsys.cn/aixcoding/file/aixcoding/releases/cli/0.38.1/AIxCoding-cli-linux-x64-v0.38.1.deb` |
-| 银河麒麟 / 统信（ARM64） | `http://aicoding.s.bocsys.cn/aixcoding/file/aixcoding/releases/cli/0.38.1/AIxCoding-cli-linux-arm64-v0.38.1.deb` |
+| 平台 | 安装包 |
+|---|---|
+| Windows（x64） | `AIxCoding-cli-windows-x64-v<版本号>.exe` |
+| Windows（ARM64） | `AIxCoding-cli-windows-arm64-v<版本号>.exe` |
+| macOS（Intel） | `AIxCoding-cli-macos-x64-v<版本号>.pkg` |
+| macOS（Apple 芯片） | `AIxCoding-cli-macos-arm64-v<版本号>.pkg` |
+| 银河麒麟 / 统信（x64） | `AIxCoding-cli-linux-x64-v<版本号>.deb` |
+| 银河麒麟 / 统信（ARM64） | `AIxCoding-cli-linux-arm64-v<版本号>.deb` |
 
 ### Windows
 
@@ -36,24 +36,6 @@ AIxCoding-CLI 提供以下六种安装包，已包含运行所需的全部依赖
 2. 安装器提示“麒麟安装器安装软件包需要认证”时，选择用户并输入密码，点击“授权”。
 3. 点击“安装”，等待显示“安装成功”；如果提示已安装相同的版本，可以点击“重新安装”。
 
-### 在线安装
-
-也可以不下载安装包，使用安装脚本在线安装。Linux 与 macOS 用户可执行同一条命令：
-
-```bash
-curl -fsSL http://aicoding.s.bocsys.cn/aixcoding/file/aixcoding/install.sh | bash
-```
-
-默认安装生产包；安装测试包时运行 `curl -fsSL http://aicoding.s.bocsys.cn/aixcoding/file/aixcoding/install.sh | bash -s -- --channel test`。
-
-Windows 用户在 PowerShell 中执行以下命令，安装生产频道当前版本的安装包：
-
-```powershell
-irm http://aicoding.s.bocsys.cn/aixcoding/file/aixcoding/install.ps1 | iex
-```
-
-安装测试包时，先执行 `$env:AIXCODING_CHANNEL='test'`，再运行上述命令。安装器会尝试将 AIxCoding-CLI 加入当前用户的 `PATH`。安装完成后，请打开一个新终端。
-
 ### 验证安装
 
 ```shell
@@ -62,7 +44,7 @@ aixcoding-cli --version
 
 命令应输出 AIxCoding-CLI 的版本号。在 macOS 或 Linux 上，如果系统找不到 `aixcoding-cli`，请按安装器的提示将 `~/.local/bin` 加入 `PATH`；如果安装器提示 `~/.local/bin/aixcoding-cli` 已存在，该命令会启动其他程序，请改用 `chrys` 命令。在 Windows 上请打开新的终端；如果安装器提示更新用户 PATH 失败，请手动将 `%LOCALAPPDATA%\chrys\bin` 加入用户 `PATH`。
 
-> **启动命令说明**：`aixcoding-cli` 是本工具的标准启动命令；`aixcoding`（由安装脚本自动创建）和 `chrys`（历史命令名）与它完全等价，输入任意一个都会启动同一程序。本手册统一使用 `aixcoding-cli`。
+> **启动说明**：安装完成后，可以通过桌面或开始菜单的快捷方式打开 AIxCoding-CLI，也可以在终端输入命令启动。`aixcoding-cli` 和 `chrys`（历史命令名）等价，启动同一程序。
 
 ### 卸载 AIxCoding-CLI
 
@@ -75,7 +57,6 @@ aixcoding-cli uninstall
 如果安装的是离线安装包，该命令会列出要删除的内容：`aixcoding-cli` 和 `chrys` 命令，以及安装包解压出的文件。确认后即删除。在 Windows 上，它还会把 AIxCoding-CLI 从用户 `PATH` 中移除，最后一部分文件会在命令退出后稍等片刻删除。下载的安装包本身仍保留在原处。
 
 AIxCoding-CLI 的数据保存在 `~/.chrys`（Windows 上是 `%APPDATA%\chrys`），包括设置、API 密钥、模型配置、智能体、技能和会话等。卸载时会保留这个文件夹。如需连同其中的全部内容一并删除，请运行 `aixcoding-cli uninstall --purge`；如果把会话保存在了其他文件夹，那里的 `sessions` 文件夹也会删除。加上 `--yes` 可跳过确认。
-
 
 ## 2. 在工作目录中启动 AIxCoding-CLI
 
