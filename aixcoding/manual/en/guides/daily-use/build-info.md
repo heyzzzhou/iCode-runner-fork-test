@@ -4,7 +4,7 @@ Every release package carries automatically generated provenance information, so
 
 ## 1. Verify the package you downloaded
 
-The verification target is the **downloaded installer file**, not the installed program. First enter the download directory containing the installer in a file manager or terminal, then compare the local file against the corresponding entry in the publisher's SHA256 manifest using SHA256. `<platform>` and `<version>` in the commands are placeholders; replace them with the platform and version from the actual file name (see [Install AIxCoding-CLI](getting-started.md#install-aixcoding-cli) for the download URLs of each platform):
+The verification target is the **downloaded installer file**, not the installed program. First enter the download directory containing the installer in a file manager or terminal, then compare the local file against the corresponding entry in the publisher's SHA256 manifest using SHA256. `<platform>` and `<version>` in the commands are placeholders; replace them with the platform and version from the actual file name (see [Install AIxCoding-CLI](../../start/getting-started.md#1-install-aixcoding-cli) for the download URLs of each platform):
 
 ```bash
 # Linux (run in the download directory)
