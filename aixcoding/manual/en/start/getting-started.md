@@ -60,12 +60,18 @@ AIxCoding-CLI keeps its data in `~/.chrys` (`%APPDATA%\chrys` on Windows): your 
 
 ## 2. Start AIxCoding-CLI in a working directory
 
-Start this tutorial in a project managed with Git or one that you can safely restore. Before asking an agent to modify files, save any unsaved content and record existing changes with a Git commit. This lets you distinguish the agent's changes and restore the previous state if needed.
+Open a terminal (CMD, PowerShell, etc.) and enter the `aixcoding-cli` command to start AIxCoding-CLI.
 
-Start AIxCoding-CLI from a terminal with the `aixcoding-cli` command. Entering the working directory and starting it can be written on one line:
+To start it in a specific working directory, first go to that directory:
 
 ```shell
-cd <working-directory> && aixcoding-cli
+cd <working-directory>
+```
+
+then enter the start command:
+
+```shell
+aixcoding-cli
 ```
 
 Replace `<working-directory>` with the actual path to your project. To switch directories after startup, see [Working directory](../guides/daily-use/workspaces.md).

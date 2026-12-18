@@ -60,12 +60,18 @@ AIxCoding-CLI 的数据保存在 `~/.chrys`（Windows 上是 `%APPDATA%\chrys`�
 
 ## 2. 在工作目录中启动 AIxCoding-CLI
 
-建议在使用 Git 管理或能够安全恢复的项目中开始本教程。在让智能体修改文件前，请先保存尚未写入磁盘的内容，并使用 Git commit 记录已有变更，以便区分智能体所做的修改，并在需要时恢复到修改前的状态。
+打开终端（CMD、PowerShell 等），输入 `aixcoding-cli` 命令即可启动 AIxCoding-CLI。
 
-在终端中使用 `aixcoding-cli` 命令启动 AIxCoding-CLI。进入要处理的工作目录并启动，可以写成一行：
+如果要在指定的工作目录中启动，请先进入该目录：
 
 ```shell
-cd <working-directory> && aixcoding-cli
+cd <working-directory>
+```
+
+再输入启动命令：
+
+```shell
+aixcoding-cli
 ```
 
 将 `<working-directory>` 替换为工作目录的实际路径。启动后如需切换目录，请参阅[工作目录](../guides/daily-use/workspaces.md)。
