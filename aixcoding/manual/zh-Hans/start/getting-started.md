@@ -12,8 +12,7 @@ CLI 端提供以下六个安装包。安装之前，请先到下载页 `http://a
 |---|
 | 麒麟 |
 | 统信 |
-| Windows（ARM 芯片） |
-| Windows（Intel/AMD 芯片） |
+| Windows |
 | macOS（M 系列芯片） |
 | macOS（Intel 芯片） |
 

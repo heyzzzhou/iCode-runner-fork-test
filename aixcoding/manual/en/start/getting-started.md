@@ -12,8 +12,7 @@ The CLI ships six installers. Before installing, download the matching one for y
 |---|
 | Galaxy Kylin |
 | UnionTech OS |
-| Windows (ARM) |
-| Windows (Intel/AMD) |
+| Windows |
 | macOS (Apple silicon) |
 | macOS (Intel) |
 
