@@ -330,7 +330,7 @@ class EvaluationDialog(BaseDialog[DialogResult]):
         self._on_closed = on_closed
         self._satisfaction: int | None = None
         self._efficiency: int | None = None
-        #: The share of 审查判断类 in percent; the complement is 执行操作类.
+        #: The share of 执行操作类 in percent; the complement is 审查判断类.
         self._engagement: int | None = None
         #: A share input holds text that is not a percentage (over 100).
         self._share_out_of_range = False
@@ -430,14 +430,14 @@ class EvaluationDialog(BaseDialog[DialogResult]):
         value = _share_value(edited.value)
         other_value = _share_value(other.value)
         if value is not None:
-            self._engagement = _SHARE_MAX - value if edited_is_executing else value
+            self._engagement = value if edited_is_executing else _SHARE_MAX - value
             self._syncing_shares = True
             try:
                 other.value = str(_SHARE_MAX - value)
             finally:
                 self._syncing_shares = False
         elif other_value is not None:
-            self._engagement = other_value if other is reviewing else _SHARE_MAX - other_value
+            self._engagement = other_value if other is executing else _SHARE_MAX - other_value
         else:
             self._engagement = None
         self._share_out_of_range = (value is None and bool(edited.value.strip())) or (

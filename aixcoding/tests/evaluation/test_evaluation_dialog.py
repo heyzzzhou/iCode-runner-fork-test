@@ -76,7 +76,7 @@ async def _settle_click_effect(dialog: EvaluationDialog) -> None:
 async def _fill_required(pilot, dialog: EvaluationDialog) -> None:
     await pilot.click("#sat-7")
     await pilot.click("#eff-8")
-    dialog.query_one("#eval-executing-input", Input).value = "49"  # 审查判断类 gets the other 51
+    dialog.query_one("#eval-executing-input", Input).value = "49"  # 执行操作类 is what hv_engagement carries
     await pilot.pause()
 
 
@@ -162,11 +162,11 @@ async def test_share_inputs_fill_each_other_to_a_hundred() -> None:
         executing.focus()
         await pilot.press("6", "0")
         await pilot.pause()
-        assert (executing.value, reviewing.value, dialog._engagement) == ("60", "40", 40)
+        assert (executing.value, reviewing.value, dialog._engagement) == ("60", "40", 60)
 
         reviewing.value = "25"
         await pilot.pause()
-        assert (executing.value, reviewing.value, dialog._engagement) == ("75", "25", 25)
+        assert (executing.value, reviewing.value, dialog._engagement) == ("75", "25", 75)
         await pilot.click("#sat-5")
         await pilot.click("#eff-5")
         assert dialog.ready is True
@@ -174,7 +174,7 @@ async def test_share_inputs_fill_each_other_to_a_hundred() -> None:
         # An emptied input contributes nothing: the other share stands on its own.
         executing.value = ""
         await pilot.pause()
-        assert (reviewing.value, dialog._engagement, dialog.ready) == ("25", 25, True)
+        assert (reviewing.value, dialog._engagement, dialog.ready) == ("25", 75, True)
         reviewing.value = ""
         await pilot.pause()
         assert (dialog._engagement, dialog.ready) == (None, False)
@@ -260,7 +260,7 @@ async def test_submitting_blocks_resubmit_and_close(monkeypatch: pytest.MonkeyPa
         assert _text(dialog.query_one("#eval-status", Static)) == ""  # no success before the request returns
         assert dialog.query_one("#eval-close", Button).disabled is True
         assert dialog.query_one("#eval-comment", TextArea).disabled is True
-        assert calls[0] == EvaluationAnswers(7, 8, 51, "  有帮助  ")
+        assert calls[0] == EvaluationAnswers(7, 8, 49, "  有帮助  ")
 
         gate.set()
         await pilot.pause()
@@ -289,7 +289,7 @@ async def test_failure_keeps_content_for_retry() -> None:
         await pilot.pause()
         assert _text(dialog.query_one("#eval-status", Static)) == _FAILURE_TEXT
         assert dialog.query_one("#eval-comment", TextArea).text == "保留我"
-        assert (dialog._satisfaction, dialog._efficiency, dialog._engagement) == (7, 8, 51)
+        assert (dialog._satisfaction, dialog._efficiency, dialog._engagement) == (7, 8, 49)
         submit_button = dialog.query_one("#eval-submit", Button)
         assert submit_button.disabled is False
         assert submit_button.label == "提交评价"
