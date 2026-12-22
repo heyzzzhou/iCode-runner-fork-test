@@ -42,7 +42,7 @@
 - [x] 安装章（zh/en）：表格 6 行、包名 `AIxCoding-cli-*`、下载页新址、图形化步骤保留、验证/卸载小节完整；
 - [x] 启动章（zh/en）：无 Git 建议段、三步话术、无耗时显示说明；
 - [x] 构建信息章（zh/en）：示例 0.38.2 新包名、占位符段三平台、无悬空引用；
-- [x] settings.md（zh/en）：`session.title.auto` 默认值 `false`；
+- [x] settings.md（zh/en）：`session.title.auto`——本 PR 保持默认值 `true`（与合并基线代码 default=True 一致）；发布分支 1217cd99 的 `false` 随发布线合回 main 时交付；
 - [x] 手册树 0.38.1 残留 0；
 - [x] `check_links.py` PASS、桌面定稿锚失效 0、`audit_manual.py` 全绿；
 - [x] 桌面定稿落位 `20261210\0.38.2更新后\`（封面 v0.38.2、修订历史行 0.38.2）。

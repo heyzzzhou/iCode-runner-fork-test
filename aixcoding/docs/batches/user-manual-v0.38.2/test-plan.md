@@ -19,7 +19,7 @@
 | 安装章表格 6 行、包名 AIxCoding-cli-*、下载页新址 | grep 断言（旧包名/homepage 旧址清零、新包名在位） | verification.md |
 | 启动章三步话术、无 Git 建议段、无耗时说明 | grep 断言 | verification.md |
 | 构建信息章 0.38.2 新包名、无悬空引用 | grep 断言 + check_links PASS | verification.md |
-| settings.md session.title.auto=false | grep 断言 | verification.md |
+| settings.md `session.title.auto` 本 PR 保持 `true`（`false` 随发布线交付） | grep 断言 | verification.md |
 | 手册树 0.38.1 残留 0 | git grep 全树 | verification.md |
 | 桌面定稿一致性 | audit_manual.py 全绿 | verification.md |
 | 批次文档结构合规 | check_docs.py --closure | verification.md |

@@ -18,7 +18,7 @@
 
 ```
 内容来源：docs/user-manual-v0.38.2 分支（净变更 6 文件，相对 main@023d5b6b）
-落地方式：6 文件（getting-started、build-info、faq 各 zh/en；settings.md 两分支已同态——发布分支已改 session.title.auto=false，无需落地）。faq 为签认后增量（独立评审 S4/B3 处置），已在 self-review 留痕
+落地方式：12 文件（6 页手册：getting-started、build-info、faq 各 zh/en；批次文档六件套）——settings.md 本 PR 保持 `true` 与 main 一致（`false` 随发布线交付），不在 diff 内。faq 为签认后增量（独立评审 S4/B3 处置），已在 self-review 留痕
 批次文档：本目录六件套（本轮新建）
 ```
 
@@ -38,7 +38,7 @@
 ## 风险与最坏情况
 
 - **文档与代码版本**：本分支 `pyproject.toml` 为 0.38.0；发布分支已 0.38.2（提交 8fd3b763），合并发布分支后对齐。构建信息章的 0.38.2 为示例（配置表无版本限制）。`settings` 参考保持 `session.title.auto` 默认值 `true`，与合并基线代码一致（default=True）；`false` 的更新由发布链提交 1217cd99 随发布分支合回时带入（评审 Codex 第六轮 blocker-2 处置，此前"合并顺序无关"判断被 reject）。
-- **发布分支与 main 的手册分叉**：本批次直接落在发布分支，main 的手册（PR #171 版）与本批次的差异将在发布分支合回 main 时收敛。settings.md 两边已同态（session.title.auto=false），getting-started/build-info 的差异即本批次净变更，合并无冲突。
+- **发布分支与 main 的手册分叉**：本批次原误落在发布分支 `main_aixcoding_cli_0.38.2`，已 revert 并迁移至本分支（基于 main）。settings.md 本 PR 保持 `true`（与 main 一致；`false` 由发布链 1217cd99 随发布线合回 main 时交付）；getting-started/build-info/faq 的差异即本批次净变更，合并无冲突。
 - **最坏情况回滚**：`git restore aixcoding/manual/` 即还原；桌面定稿按上一版重出；无代码纠缠。
 
 ## ADR 判定

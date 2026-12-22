@@ -15,7 +15,7 @@
 - [x] 安装章修正（zh/en）：12-08 结构恢复 + 包名 `AIxCoding-cli-*`/x64-arm64/无 setup + 六行表 + 下载页新址；图形化步骤与验证/卸载小节完整（7d5db441、113882b8）
 - [x] 启动章话术简化（zh/en）：删 Git 建议段、三步话术、删两段耗时显示说明（0d9c4cba、f9f88c9f、55c2fd15）
 - [x] 构建信息章（zh/en）：0.38.2 新包名示例、占位符段三平台、悬空引用改指安装章锚（5a41b3e4、a73eea2b、c31b89d1）
-- [x] settings.md（zh/en）：`session.title.auto` 默认值 `false`（1fc28563，同步 0.38.1 发布分支文档改动）
+- [x] settings.md（zh/en）：`session.title.auto`——1fc28563 曾改 `false`（同步 0.38.1 发布分支），d0329aaf 按 Codex blocker-2 回退 `true`（与合并基线代码 default=True 一致）；`false` 随发布线合回 main 时交付
 - [x] 版本号修正 0.38.1→0.38.2（c31b89d1，责任人 2026-12-18 裁决）
 - [x] 桌面定稿重出：`20261210\0.38.2更新后\`（md+pdf，50 书签，audit 全绿）
 - [x] 快速上手手册产出：桌面《AIxCoding-CLI快速上手手册.md》（桌面交付物，不进仓库）
@@ -53,6 +53,6 @@
 - **第三轮复核 findings（F1–F4）**：已按裁决全部处置并提交（`55cf5389`）；明细见 self-review.md 遗留项处置节。
 - **仍待责任人**：skill 物理合并（四份拷贝已同步并由 audit 检查 H 把关；做联接前需确认四个工具都能识别）；拼接脚本是否沉淀为 skill 常驻脚本（self-review.md R7-5）。design.md 重签（`9026e42f`）与开发 AI 复审（见 self-review.md）已完成。
 
-- **发布分支与 main 的手册分叉**：本批次落在 `main_aixcoding_cli_0.38.2`；main 的手册（PR #171 版）与本批次的差异将在发布分支合回 main 时收敛（settings.md 已同态，其余即本批次净变更）。
+- **发布分支与 main 的手册分叉**：本批次已从发布分支 revert 并迁移至本分支（基于 main）；settings.md 本 PR 保持 `true`（`false` 随发布线 1217cd99 交付），getting-started/build-info/faq 的差异即本批次净变更。
 - **0.38.1 tag**：在发布分支 `main_aixcoding_cli_0.38.1`（219c20a8）——历史记录，批次文档（upstream-merge-v0.38.0）中对 `main_aixcoding_cli_0.38.1` 分支名的引用不改。
 - **pyproject.toml**：本分支 version="0.38.0"；发布分支已 0.38.2（8fd3b763），合并后对齐（评审 S6/第六轮更正）。
