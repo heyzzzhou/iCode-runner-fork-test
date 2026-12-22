@@ -269,3 +269,19 @@
 > 门禁实测：auto_update + mock + logging_coverage **223 passed, 4 skipped**（macOS；
 > 2 条跳过为新增的 Windows-only 用例，2 条为 model-catalog 平台用例）；ruff/format/ty
 > 三平台全过。
+>
+> 2026-12-22 补记（design 修订三十六，直接下发原生安装包）：
+> - **新增/改写矩阵项**：`_package_problem` 直接安装包校验（后缀 `.exe/.msi/.pkg/.deb/.rpm`、
+>   ≥1024 字节、按后缀比对容器 magic；旧 `.zip`/`.tar.gz`、HTML 冒充、错 magic 与
+>   `aixcoding-cli.exe` 均拒）；`_download_package` 下载后直接返回安装包（无解压）；
+>   `_safe_url_basename` 无文件名兜底按平台带安装包后缀、设备名拒绝；
+>   复用每次启动重验直接安装包，旧归档缓存（含 `unpacked/`）删除，元数据拒绝 `../`；
+>   mock 默认 URL 直接返回安装包（≥1 KiB、带平台 magic，非 zip），跨模块假包断言
+>   直接喂给 `_package_problem` 为 None；旧 zip 包下载/复用被拒。
+> - **退役矩阵项**：修订 34 的 zip 成员/解压/zip-slip 用例随解压链路删除；
+>   手工冒烟 4 的"HTML 冒充 zip / 截断 zip / 包内无安装程序"改为"HTML 冒充 `.deb` /
+>   错 magic / 截断安装包 → 通知且不弹就绪框、坏包被删"；冒烟 5 仍退役。
+> - **门禁实测**：auto_update + mock + logging_coverage **186 passed, 2 skipped**；
+>   ruff check / format、ty（改动路径）全过；完整定制套件 `verify.py --custom-full`
+>   1833 passed / 49 skipped / 6 failed（仅 `telemetry/test_binary_cd.py` 因本机无
+>   `sha256sum`，与本批无关）。

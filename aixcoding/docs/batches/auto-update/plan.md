@@ -187,6 +187,14 @@ finding-B 在 Windows wrapper 锚定安装脚本 `throw` 约定、finding-D
       （新增两节处置 + 更正「修订三十三被撤回」编号口径）、self-review
       （32/33/34 自查补记）、plan（本条与上两条）。此前仅 design.md 与 mock
       README，系责任人当轮指示，非漏改。
+- [x] **直接下发原生安装包（design 修订三十六，2026-12-22）**：后端 `artifact.url`
+      不再包 zip，直接为平台安装程序（`.exe`/`.msi`/`.pkg`/`.deb`/`.rpm`）。flow 改为
+      直接安装包后缀 + ≥1024 字节 + 容器 magic 校验，下载后直接返回安装程序；删除
+      `_unpack_installer`、`_safe_member_path` 等解压链路，保留旧 `unpacked/` 清理；
+      `package.json` 移除 `installer` 字段；无文件名兜底按平台带安装包后缀；runner 平台
+      启动逻辑不变。mock 默认 URL 直接返回带平台 magic 的安装程序；六件文档与 mock README
+      同步。门禁：auto_update + mock + logging_coverage 186 passed / 2 skipped；ruff/
+      format、ty 改动路径全绿；零上游、R2 清单未变、零登记号、零新增豁免、不重签。
 
 ## 挂起与备忘
 
@@ -206,7 +214,9 @@ finding-B 在 Windows wrapper 锚定安装脚本 `throw` 约定、finding-D
   > 2026-12-03 补记（修订二十一）：该行已被取代——`artifact.url` 现在是
   > 更新的**唯一安装路径**（下载 → 本地包安装），镜像脚本通道整体退役；
   > 2026-12-07 补记（修订三十四）：包形态改为"所有平台统一 zip，安装程序在
-  > 包内"，客户端解压后启动安装程序。
+  > 包内"，客户端解压后启动安装程序；
+  > 2026-12-22 补记（修订三十六）：包形态改为直接下发原生安装包，不再有 zip
+  > 解压步骤，上文修订三十四的 zip 口径已被取代。
 - 会话 id 公共访问通道实施时核对（design §9 假设 2），不可得则 relaunch 降级不带 `-s`。
   **〔已退役 2026-12-07（修订 33）〕** relaunch 与会话恢复整体取消，该核对项作废
   （原重复行已删）。

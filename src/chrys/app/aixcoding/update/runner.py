@@ -1,17 +1,16 @@
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 
-"""Exit-and-launch-the-installer orchestration (design §3.4, revisions 33/34).
+"""Exit-and-launch-the-installer orchestration (design §3.4, revisions 33/34/36).
 
 "Update now" hands the work to a detached wrapper process and exits the TUI:
 the native installer refuses to run while a Chrys instance is alive, so the
 wrapper first waits for this process to disappear, then starts the installer
 the way a double-click would — macOS ``open <pkg>``, Linux ``xdg-open <deb>``,
-Windows ``Start-Process <exe>``.  The package given here is already the
-unpacked installer: the release zip that carries it is downloaded, verified
-and unpacked by ``flow`` (revision 34), never by this wrapper.  From that
-moment the OS installer owns the flow (privilege prompt, wizard, progress):
-Chrys does not install, does not watch, does not judge success and does not
-relaunch; the user reopens the app when the wizard is done.
+Windows ``Start-Process <exe>``.  The package given here is the native
+installer downloaded and verified directly by ``flow``, never by this wrapper.
+From that moment the OS installer owns the flow (privilege prompt, wizard,
+progress): Chrys does not install, does not watch, does not judge success and
+does not relaunch; the user reopens the app when the wizard is done.
 
 The archive channel is retired together with its machinery: no extraction, no
 "find the packaged ``aixcoding-cli``", no ``install`` subprocess, no install

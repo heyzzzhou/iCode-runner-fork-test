@@ -445,3 +445,19 @@ AI 的自查结论不是签认；签认前 block 条目必须全数闭环。
 > 门禁 2026-12-09（修订三十五⑭ 后复跑，macOS）：auto_update + mock + logging_coverage
 > **223 passed, 4 skipped**（新增的两条 Windows-only 用例在 macOS 上跳过）；ruff check /
 > format 全绿、ty 三平台全绿。
+>
+> 2026-12-22 修订三十六补记（直接下发原生安装包、移除 zip 解压；记录档追加，R10 不触发重签）：
+> 自查要点——
+> - **零上游文件、R2 清单未变、零登记号、零新增豁免**：改动限于
+>   `app/aixcoding/update/`、`aixcoding/mock/update/`、本批测试与文档；
+> - **直接安装包校验**：按后缀匹配容器 magic，拒绝旧 zip/tar.gz 与 `aixcoding-cli.exe`；
+>   校验在 `.part` → 正式名替换之后，失败必删文件；
+> - **残留清理**：`_drop_cached_package` 继续删除旧版本 `unpacked/` 目录，旧 zip 缓存
+>   因验证失败被淘汰；`package.json` 只记录 `package`，移除 `installer` 字段；
+> - **平台面不变**：runner 的 macOS `open` / Linux `xdg-open` / Windows
+>   `Start-Process`、等待父进程退出、启动握手与中文文案保持原逻辑；
+> - **文档链**：requirements / test-plan / manual-testing / verification / self-review /
+>   plan 与本修订同步；mock README 同步；
+> 门禁 2026-12-22：auto_update + mock + logging_coverage **186 passed, 2 skipped**；
+> ruff check/format、ty 目标路径全绿；完整定制套件 1833 passed / 49 skipped /
+> 6 failed（仅本机缺 `sha256sum` 的 telemetry 用例，与本批无关）。

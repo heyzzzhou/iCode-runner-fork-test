@@ -3,7 +3,18 @@
 > 2026-11-19 整理自实际联调记录。设计文档见同目录 `design.md`；本文面向**动手测试**，
 > 覆盖触发方法、接口清单、状态文件、手动复现命令与已知问题。
 
-> ## ⚠ 2026-12-07 修订 33/34 导览（先读，下文被取代处均就地标注）
+> ## ⚠ 2026-12-22 修订 36 导览（先读，取代下方 2026-12-07 zip 导览）
+>
+> 后端 `artifact.url` 现在**直接返回本平台安装程序**（Windows `.exe`/`.msi`、
+> macOS `.pkg`、Linux `.deb`/`.rpm`），不再包一层 zip。客户端下载到
+> `~/.chrys/updates/<版本>/` 后校验：安装程序后缀、≥1024 字节、对应容器 magic
+> （`.exe` `MZ` / `.msi` OLE / `.pkg` `xar!` / `.deb` `!<arch>` / `.rpm` `ED AB EE DB`）；
+> 不符即删包并提示下载失败。就绪弹窗 → 退出并安装 → wrapper 按原平台方式启动安装程序
+> （macOS `open` / Linux `xdg-open` / Windows `Start-Process`），不再解压、不再有
+> `unpacked/`；同版本复用前每次启动重新校验，旧 zip 缓存会被清理。mock 默认 URL 为
+> `release-installers-<platform>-v<version>.<ext>`，假字节直接带对应 magic。
+>
+> ## ⚠ 2026-12-07 修订 33/34 导览（历史记录；zip 步骤已被上方修订 36 取代）
 >
 > 现行更新流程（design 修订 33 原生安装器 + 修订 34 zip 包内安装程序）：
 >
@@ -120,10 +131,11 @@ GET {base}/api/v2/releases/check?clientType=cli_v2&platform=<win32|darwin|linux>
   为真则直接弹强更（**force 优先于 skip**，正文 §4 同口径）；③ 否则
   `latest != skipped_version` 才弹
 
-**`artifact.url` 是下载地址**（修订 21 起；修订 34 起返回 zip）：flow 下载该
-URL 指向的 zip 到 `<config_dir>/updates/<version>/`，校验后解压到
-`<版本目录>/unpacked/`，wrapper 只负责启动解压出的安装程序。`artifact.platform`
-/ `architecture` 若与本机**已知**取值不符，客户端静默跳过本次更新。
+**`artifact.url` 是下载地址**（修订 21 起；修订 36 起直接返回平台安装程序）：
+flow 下载该 URL 指向的原生安装程序到 `<config_dir>/updates/<版本>/` 并校验后缀与
+容器 magic，wrapper 等待父进程退出后按平台启动该安装程序；不再有 zip 解压与
+`unpacked/`。`artifact.platform` / `architecture` 若与本机**已知**取值不符，
+客户端静默跳过本次更新。
 
 ### 3.2 〔已作废〕安装脚本下载
 
@@ -133,10 +145,9 @@ URL 指向的 zip 到 `<config_dir>/updates/<version>/`，校验后解压到
 
 ### 3.3 〔已作废〕安装脚本内部再取的镜像文件
 
-> 旧通道的 `channels/cli/{prod|test}.txt` 渠道指针与"先试 .tar.gz 再试 .zip"
-> 探测已随脚本一同退役。包格式现行契约（design 修订 34）：**所有平台统一为
-> zip，安装程序在包内**（`.exe`/`.pkg`/`.deb`，客户端解压后启动）；修订 28-30
-> 时代的"Windows=zip / POSIX=tar.gz、包内递归找 `aixcoding-cli`"整体作废。
+> 探测已随脚本一同退役。包格式现行契约（design 修订 36）：**后端直接下发平台原生
+> 安装程序**（Windows `.exe`/`.msi`、macOS `.pkg`、Linux `.deb`/`.rpm`，无外层 zip）；
+> 修订 34 的 zip 包内安装与修订 28-30 的 Windows=zip/POSIX=tar.gz 口径均已作废。
 
 ### 3.4 mock 调试接口（仅测试）
 
@@ -209,10 +220,10 @@ curl http://127.0.0.1:7778/debug/requests | python3 -m json.tool
 > 旧通道，已于修订二十一退役；其中 `Update failed - see the output above.`
 > 也是旧失败文案（现为 `更新失败——输出见下方。`）。不要按本节操作。
 >
-> 现行链路（2026-12-07 修订 33/34）：检查端点照 §4.1/§4.2（tier 表维持现状）；
-> 点"立即更新"后由 flow 下载 `artifact.url` 的 zip、校验并解压，wrapper 等父进程
-> 退出后启动解压出的安装程序，由 OS 向导完成安装；**没有 `install.log`、不重启**。
-> 排障按 §6，`aixcoding.detail.log` 记录校验/解压失败原因。
+> 现行链路（2026-12-22 修订 36）：检查端点照 §4.1/§4.2（tier 表维持现状）；
+> 点"立即更新"后由 flow 直接下载 `artifact.url` 的原生安装程序并校验后缀/魔数，
+> wrapper 等父进程退出后按平台启动安装程序，由 OS 向导完成安装；**没有 `install.log`、
+> 不重启、无 zip 解压**。排障按 §6，`aixcoding.detail.log` 记录校验失败原因。
 
 ### 4.4 状态文件参考
 
@@ -253,8 +264,8 @@ curl http://127.0.0.1:7778/debug/requests | python3 -m json.tool
 | 看不到 `releases/check` 请求 | 五道门逐个查（`AIXCODING_UPDATE_FORCE` / `$CI` / 设置 / flavor / web driver）；源码 checkout 必须带 `AIXCODING_UPDATE_FORCE=1` 才自动检查。修订 32 起主通道 INFO 分两类：**请求行每次必有**（`更新检查请求：GET …/releases/check?…`）；**结果行只覆盖 200/204/304**（`更新检查响应：HTTP …`），网络异常/400/500/garbage 只有请求行 + WARNING、没有结果行。文件卷 `~/.chrys/aixcoding-logs/aixcoding.log` 一定记录；F6 面板的 `aixcoding` 标签需 `[logging] panel = true`，`httpx` 标签一直有 |
 | 弹窗出现但检查请求返回 400 | 检查端点（tier 表）路径未在网关发布——服务端部署问题，非客户端 bug；直接 `curl -sS '<检查 URL>'` 看响应体（不再有 mirror `install.sh` 通道，§4.3 已作废） |
 | 客户端 F6 Log Viewer 看不到更新日志 | 分两种：`aixcoding.*` 记录需要 `[logging] panel = true`（默认 false，只在文件卷），`httpx` 记录一直可见；DETAIL 级追踪（URL 全量/headers/body）只在 `aixcoding.detail.log` |
-| 点「退出并安装」后没有安装器弹出 | wrapper 已退出应用但启动安装器失败时，旧终端会打印三行：`无法启动安装程序…` / `安装包：<路径>` / 条件式提示行。按该路径手动双击即可（路径在 `~/.chrys/updates/<版本>/unpacked/`）；没有三行说明 wrapper 尚未等到父进程退出 |
-| 界面提示「下载失败」但没有就绪弹框 | 下载后校验未过（修订 34）：`.zip` 后缀 / ≥1024 字节 / `PK\x03\x04` 头 / 包内含安装程序，任一不符即删包。看 `aixcoding.detail.log` 的「新版本安装包校验失败」行；`curl -sS -o pkg.zip <artifact.url>` 手动核对包体 |
-| Windows 报「安装包校验失败」 | 后端下发的不再是"zip 包安装程序"契约（修订 34）：核对 `artifact.url` 是否 `release-installers-*.zip`、包内是否含 `.exe`；旧 tar.gz/仅含 `aixcoding-cli.exe` 的包会被拒 |
+| 点「退出并安装」后没有安装器弹出 | wrapper 已退出应用但启动安装器失败时，旧终端会打印三行：`无法启动安装程序…` / `安装包：<路径>` / 条件式提示行。按该路径手动双击即可（路径在 `~/.chrys/updates/<版本>/<安装包文件名>`）；没有三行说明 wrapper 尚未等到父进程退出 |
+| 界面提示「下载失败」但没有就绪弹框 | 下载后校验未过（修订 36）：安装程序后缀（`.exe`/`.msi`/`.pkg`/`.deb`/`.rpm`）/ ≥1024 字节 / 对应容器 magic（`.exe` `MZ`、`.msi` OLE、`.pkg` `xar!`、`.deb` `!<arch>`、`.rpm` `ED AB EE DB`），任一不符即删包。看 `aixcoding.detail.log` 的「新版本安装包校验失败」行；`curl -sS -o pkg <artifact.url>` 手动核对包体 |
+| Windows 报「安装包校验失败」 | 后端下发的不再是"zip 包安装程序"契约（修订 36）：核对 `artifact.url` 是否直链 `.exe`/`.msi` 且文件带 `MZ`/OLE 头；旧 `.zip`/`.tar.gz` 或仅含 `aixcoding-cli.exe` 的包会被拒 |
 | 旧版安装日志在哪 | 修订 33 起**不再有** `install.log`（wrapper 不运行 install、不回放输出）；安装阶段的一切由 OS 向导负责，客户端只在**启动失败**时打印三行错误 |
 | 想立即重试 | 直接重启即可（每次启动都检查）。想清掉缓存/跳过版本再测：删 `~/.chrys/aixcoding-update.json`；`update-skip-today` / `update-failures` 已退役，残留文件可随手删掉 |

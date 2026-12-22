@@ -18,8 +18,8 @@ import asyncio
 import contextlib
 import json
 import logging
+import sys
 import time
-import zipfile
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -76,37 +76,18 @@ def _package_dir(tmp_path: Path, version: str = NEW_VERSION) -> Path:
     return tmp_path / flow_module.UPDATES_DIR_NAME / version
 
 
-def _unpacked_dir(tmp_path: Path, version: str = NEW_VERSION) -> Path:
-    return _package_dir(tmp_path, version) / flow_module._UNPACKED_DIR_NAME
-
-
 def _make_installer(tmp_path: Path, *, name: str = "AIxCoding-999.0.0.deb", version: str = NEW_VERSION) -> Path:
-    """The unpacked installer a real download leaves behind (revision 34)."""
-    unpacked = _unpacked_dir(tmp_path, version)
-    unpacked.mkdir(parents=True, exist_ok=True)
-    installer = unpacked / name
-    installer.write_bytes(b"!<arch>\n" + b"x" * 2048)
+    """The native installer a real direct download leaves behind."""
+    directory = _package_dir(tmp_path, version)
+    directory.mkdir(parents=True, exist_ok=True)
+    installer = directory / name
+    magic = flow_module._INSTALLER_MAGICS.get(installer.suffix.lower(), b"!<arch>\n")
+    installer.write_bytes(magic + b"x" * 2048)
     return installer
 
 
-def _make_release_zip(
-    directory: Path,
-    *,
-    version: str = NEW_VERSION,
-    name: str = "",
-    member: str = "",
-    payload: bytes | None = None,
-) -> Path:
-    """A release zip whose only member is a native installer (revision 34)."""
-    directory.mkdir(parents=True, exist_ok=True)
-    package = directory / (name or f"AIxCoding-{version}.zip")
-    with zipfile.ZipFile(package, "w") as archive:
-        archive.writestr(member or f"AIxCoding-{version}.deb", payload or b"!<arch>\n" + b"x" * 2048)
-    return package
-
-
-#: The download URL every drilled check hands out (a release zip, revision 34).
-PACKAGE_URL = "http://m/AIxCoding-999.0.0.zip"
+#: The download URL every drilled check hands out (a direct native installer).
+PACKAGE_URL = "http://m/AIxCoding-999.0.0.deb"
 
 
 @pytest.fixture
@@ -221,38 +202,28 @@ async def test_leftover_failure_files_no_longer_gate_the_flow(board: Any) -> Non
     assert app.notifications == [], "no skip notice any more — the failures are not read"
 
 
-def test_safe_url_basename_reserves_the_metadata_file() -> None:
+def test_safe_url_basename_reserves_the_metadata_file(monkeypatch: pytest.MonkeyPatch) -> None:
     """N2: a URL named package.json must not collide with the reuse metadata."""
-    fallback = "aixcoding-update-package.zip"
+    monkeypatch.setattr(sys, "platform", "linux")
+    fallback = "aixcoding-update-package.deb"
     assert flow_module._safe_url_basename("http://m/package.json") == fallback
-    assert flow_module._safe_url_basename("http://m/AIxCoding-999.0.0.zip") == "AIxCoding-999.0.0.zip"
+    assert flow_module._safe_url_basename("http://m/AIxCoding-999.0.0.deb") == "AIxCoding-999.0.0.deb"
     assert flow_module._safe_url_basename("http://m/") == fallback
     assert flow_module._safe_url_basename("http://m/..") == fallback
 
 
-def test_safe_member_path_refuses_windows_device_names() -> None:
-    """F5: ``aux.exe`` names a DOS device, so it must never become a destination."""
-    for name in ("aux.exe", "unpacked/CON.txt", "nul", "Com1.deb", "lpt9/x.pkg"):
-        assert flow_module._safe_member_path(name) is None, name
-    assert flow_module._safe_member_path("AIxCoding-999.0.0.deb") is not None, "a real member still passes"
-    assert flow_module._safe_member_path("nested/console.exe") is not None, "the check is name-exact"
+def test_safe_url_basename_fallback_keeps_each_platform_installer_suffix(monkeypatch: pytest.MonkeyPatch) -> None:
+    for platform, suffix in (("win32", ".exe"), ("darwin", ".pkg"), ("linux", ".deb")):
+        monkeypatch.setattr(sys, "platform", platform)
+        assert flow_module._safe_url_basename("http://m/") == f"aixcoding-update-package{suffix}"
 
 
-def test_safe_url_basename_refuses_a_device_name() -> None:
-    fallback = "aixcoding-update-package.zip"
-    assert flow_module._safe_url_basename("http://m/con.zip") == fallback
+def test_safe_url_basename_refuses_a_device_name(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(sys, "platform", "linux")
+    fallback = "aixcoding-update-package.deb"
+    assert flow_module._safe_url_basename("http://m/con.deb") == fallback
     assert flow_module._safe_url_basename("http://m/nul") == fallback
-    assert flow_module._safe_url_basename("http://m/AIxCoding-999.0.0.zip") == "AIxCoding-999.0.0.zip"
-
-
-def test_unpack_refuses_a_device_named_installer(tmp_path: Path) -> None:
-    """The same refusal holds on the unpack path, not only in the helper (F5)."""
-    package = _make_release_zip(tmp_path / "payload", member="aux.exe", payload=b"MZ" + b"x" * 2048)
-    directory = tmp_path / "package"
-    directory.mkdir()
-
-    assert flow_module._unpack_installer(package, directory) is None
-    assert not (directory / flow_module._UNPACKED_DIR_NAME).exists(), "no half-written tree is left behind"
+    assert flow_module._safe_url_basename("http://m/AIxCoding-999.0.0.deb") == "AIxCoding-999.0.0.deb"
 
 
 def test_should_ask_rules() -> None:
@@ -350,7 +321,7 @@ async def test_no_update_answer_leaves_the_user_skip_record(board: Any) -> None:
 
 
 async def test_confirm_downloads_then_ready_dialog_then_starts(board: Any) -> None:
-    """The single install path: download → unzip → ready dialog → launcher."""
+    """The single install path: download → ready dialog → launcher."""
     board.state["found"] = [AppUpdate(version=NEWER, download_url=PACKAGE_URL)]
     board.state["answers"] = [CONFIRM]
     installer_path = _make_installer(board.tmp_path)
@@ -365,17 +336,15 @@ async def test_confirm_downloads_then_ready_dialog_then_starts(board: Any) -> No
     assert config_dir == board.tmp_path
     assert kwargs["package_path"] == installer_path
     assert kwargs["version"] == NEWER
-    meta = (_package_dir(board.tmp_path) / "package.json").read_text(encoding="utf-8")
-    assert NEWER in meta and "AIxCoding-999.0.0.zip" in meta, "the download is stamped for reuse"
-    assert "installer" in meta and "unpacked" in meta, "the unpacked installer is recorded (revision 34)"
+    meta = json.loads((_package_dir(board.tmp_path) / "package.json").read_text(encoding="utf-8"))
+    assert meta["version"] == NEWER and meta["package"] == installer_path.name, "the download is stamped for reuse"
+    assert meta["url"] == PACKAGE_URL
+    assert "installer" not in meta and "unpacked" not in meta, "the installer is stored directly (no archive step)"
 
 
 async def test_same_version_package_is_reused_without_a_download(board: Any) -> None:
-    """A verified, already-unpacked zip skips the download and goes straight to the ready dialog."""
-    meta_dir = _package_dir(board.tmp_path)
-    package_path = _make_release_zip(meta_dir)
-    installer_path = flow_module._unpack_installer(package_path, meta_dir)
-    assert installer_path is not None
+    """A verified direct installer skips the download and goes straight to the ready dialog."""
+    installer_path = _make_installer(board.tmp_path)
     flow_module._write_package_meta(board.tmp_path, AppUpdate(version=NEWER, download_url=PACKAGE_URL), installer_path)
     board.state["found"] = [AppUpdate(version=NEWER, download_url=PACKAGE_URL)]
     board.state["answers"] = [CONFIRM]
@@ -433,66 +402,52 @@ async def test_download_failure_notifies_and_never_writes_a_failure_file(board: 
     assert not (board.tmp_path / "update-failures").exists(), "no failure bookkeeping any more"
 
 
-def test_package_problem_requires_a_zip_with_an_installer(tmp_path: Path) -> None:
-    """Revision 34: only a zip that carries a native installer is launchable."""
-    legacy_archive = tmp_path / "AIxCoding-999.0.0.tar.gz"
-    legacy_archive.write_bytes(b"x" * flow_module._MIN_PACKAGE_BYTES)
-    assert flow_module._package_problem(legacy_archive) is not None, (
-        "a pre-34 archive is not the release shape any more"
-    )
+def test_package_problem_requires_a_native_installer(tmp_path: Path) -> None:
+    """Direct-installer shape: only a real native installer header is launchable."""
 
-    tiny = tmp_path / "AIxCoding-999.0.0.zip"
-    tiny.write_bytes(b"short")
+    def _write(name: str, payload: bytes) -> Path:
+        path = tmp_path / name
+        path.write_bytes(payload)
+        return path
+
+    legacy_tar = _write("AIxCoding-999.0.0.tar.gz", b"x" * flow_module._MIN_PACKAGE_BYTES)
+    assert flow_module._package_problem(legacy_tar) is not None, "a retired archive is not the release shape"
+
+    legacy_zip = _write("AIxCoding-999.0.0.zip", b"PK\x03\x04" + b"x" * flow_module._MIN_PACKAGE_BYTES)
+    assert flow_module._package_problem(legacy_zip) is not None, "the retired zip wrapper is refused too"
+
+    tiny = _write("AIxCoding-999.0.0.deb", b"!<arch>\nshort")
     assert flow_module._package_problem(tiny) is not None, "a truncated body is not a package"
 
-    html_as_zip = tmp_path / "AIxCoding-999.0.0.zip"
-    html_as_zip.write_bytes(b"<html>" + b"x" * flow_module._MIN_PACKAGE_BYTES)
-    assert flow_module._package_problem(html_as_zip) is not None, "an HTML page saved as .zip is rejected"
+    html_as_deb = _write("AIxCoding-999.0.0.deb", b"<html>" + b"x" * flow_module._MIN_PACKAGE_BYTES)
+    assert flow_module._package_problem(html_as_deb) is not None, "an HTML page saved as .deb is rejected"
 
-    broken_zip = tmp_path / "AIxCoding-999.0.0.zip"
-    broken_zip.write_bytes(b"PK\x03\x04" + b"x" * flow_module._MIN_PACKAGE_BYTES)
-    assert flow_module._package_problem(broken_zip) is not None, "the magic alone is not a valid archive"
+    html_as_pkg = _write("AIxCoding-999.0.0.pkg", b"<html>" + b"x" * flow_module._MIN_PACKAGE_BYTES)
+    assert flow_module._package_problem(html_as_pkg) is not None, "the container magic must match the suffix"
 
-    readme_only = _make_release_zip(tmp_path, member="readme.txt", payload=b"x" * 2048)
-    assert flow_module._package_problem(readme_only) is not None, "a zip without an installer is useless"
+    legacy_cli = _write("aixcoding-cli.exe", b"MZ" + b"x" * flow_module._MIN_PACKAGE_BYTES)
+    assert flow_module._package_problem(legacy_cli) is not None, "the old portable CLI entry is not an installer"
 
-    legacy_cli = _make_release_zip(tmp_path, name="legacy.zip", member="aixcoding-cli.exe", payload=b"MZ" + b"x" * 2048)
-    assert flow_module._package_problem(legacy_cli) is not None, (
-        "the pre-34 Windows entry is an archive member, not an installer (peer review)"
-    )
-
-    good = _make_release_zip(tmp_path, name="good.zip")
-    assert flow_module._package_problem(good) is None, "a zip carrying the installer passes"
-
-
-def test_unpack_returns_the_installer_and_keeps_it_under_unpacked(tmp_path: Path) -> None:
-    package = _make_release_zip(tmp_path)
-    directory = tmp_path / "updates" / NEW_VERSION
-
-    installer = flow_module._unpack_installer(package, directory)
-
-    assert installer is not None
-    assert installer.parent == directory / flow_module._UNPACKED_DIR_NAME
-    assert installer.name == f"AIxCoding-{NEW_VERSION}.deb"
-    assert installer.read_bytes().startswith(b"!<arch>\n")
-
-
-def test_unpack_refuses_a_member_that_escapes_the_directory(tmp_path: Path) -> None:
-    """Zip-slip guard: a ``..`` member must not write outside ``unpacked/`` (revision 34)."""
-    package = _make_release_zip(tmp_path, member="../evil.deb")
-    directory = tmp_path / "updates" / NEW_VERSION
-
-    assert flow_module._unpack_installer(package, directory) is None
-    assert not (directory / "evil.deb").exists()
-    assert not (directory / flow_module._UNPACKED_DIR_NAME).exists(), "the partial tree is removed"
+    for suffix, magic in (
+        (".deb", b"!<arch>\n"),
+        (".rpm", b"\xed\xab\xee\xdb"),
+        (".pkg", b"xar!"),
+        (".exe", b"MZ"),
+        (".msi", b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"),
+    ):
+        good = _write(f"AIxCoding-999.0.0{suffix}", magic + b"x" * flow_module._MIN_PACKAGE_BYTES)
+        assert flow_module._package_problem(good) is None, suffix
 
 
 def test_reuse_rejects_a_legacy_archive_cache(board: Any) -> None:
-    """A pre-34 cache (tar.gz the old wrapper extracted itself) is deleted, not launched."""
+    """A retired zip/tar.gz cache (and its unpacked tree) is deleted, not launched."""
     meta_dir = _package_dir(board.tmp_path)
     meta_dir.mkdir(parents=True)
     legacy = meta_dir / "AIxCoding-999.0.0.tar.gz"
     legacy.write_bytes(b"x" * flow_module._MIN_PACKAGE_BYTES)
+    legacy_unpacked = meta_dir / flow_module._LEGACY_UNPACKED_DIR_NAME
+    legacy_unpacked.mkdir()
+    (legacy_unpacked / "aixcoding-cli").write_bytes(b"x")
     (meta_dir / "package.json").write_text(
         json.dumps({"version": NEWER, "package": legacy.name, "installer": "unpacked/aixcoding-cli"}),
         encoding="utf-8",
@@ -500,51 +455,42 @@ def test_reuse_rejects_a_legacy_archive_cache(board: Any) -> None:
 
     assert flow_module._find_ready_package(board.tmp_path, AppUpdate(version=NEWER, download_url=PACKAGE_URL)) is None
     assert not legacy.exists() and not (meta_dir / "package.json").exists(), "the bad cache is dropped"
+    assert not legacy_unpacked.exists(), "the retired unpacked tree is cleaned up too"
 
 
-def test_reuse_normalizes_a_backslash_installer_path(board: Any) -> None:
-    """Metadata written on another platform joins correctly (peer review, low priority)."""
+def test_reuse_refuses_a_metadata_path_outside_the_version_dir(board: Any) -> None:
+    """Metadata may not point outside its version directory."""
     meta_dir = _package_dir(board.tmp_path)
-    package = _make_release_zip(meta_dir)
-    installer = flow_module._unpack_installer(package, meta_dir)
-    assert installer is not None
+    meta_dir.mkdir(parents=True)
+    outside = board.tmp_path / "evil.deb"
+    outside.write_bytes(b"!<arch>\n" + b"x" * 2048)
     (meta_dir / "package.json").write_text(
-        json.dumps(
-            {
-                "version": NEWER,
-                "package": package.name,
-                "installer": f"{flow_module._UNPACKED_DIR_NAME}\\{installer.name}",
-            }
-        ),
+        json.dumps({"version": NEWER, "package": "../evil.deb"}),
         encoding="utf-8",
     )
 
-    found = flow_module._find_ready_package(board.tmp_path, AppUpdate(version=NEWER, download_url=PACKAGE_URL))
+    assert flow_module._find_ready_package(board.tmp_path, AppUpdate(version=NEWER, download_url=PACKAGE_URL)) is None
+    assert outside.exists(), "the metadata never points outside its directory"
 
-    assert found == installer, "the normalized member resolves to the same file, not a cache miss"
 
-
-def test_the_mock_release_zip_passes_the_client_check(tmp_path: Path) -> None:
-    """Cross-module pin: the mock's default package must satisfy THIS client's checks."""
-    package = tmp_path / "release-installers-linux-v999.0.0.zip"
-    package.write_bytes(update_server._fake_release_zip(package.name, NEW_VERSION))
+def test_the_mock_installer_passes_the_client_check(tmp_path: Path) -> None:
+    """Cross-module pin: the mock's default installer must satisfy THIS client's checks."""
+    package = tmp_path / "release-installers-linux-v999.0.0.deb"
+    payload = update_server._fake_installer_bytes(package.name)
+    assert payload is not None
+    package.write_bytes(payload)
 
     assert flow_module._package_problem(package) is None, "mock contract and client validation must agree"
-    installer = flow_module._unpack_installer(package, tmp_path)
-    assert installer is not None and installer.suffix == ".deb"
 
 
-def test_reuse_revalidates_a_truncated_zip(board: Any) -> None:
-    """Reuse re-checks the zip each start, so a truncated cache is never launched."""
-    meta_dir = _package_dir(board.tmp_path)
-    package = _make_release_zip(meta_dir)
-    installer = flow_module._unpack_installer(package, meta_dir)
-    assert installer is not None
+def test_reuse_revalidates_a_truncated_installer(board: Any) -> None:
+    """Reuse re-checks the installer each start, so a truncated cache is never launched."""
+    installer = _make_installer(board.tmp_path)
     flow_module._write_package_meta(board.tmp_path, AppUpdate(version=NEWER, download_url=PACKAGE_URL), installer)
-    package.write_bytes(b"PK\x03\x04")  # truncated after the metadata was written
+    installer.write_bytes(b"!<arch>\n")  # truncated after the metadata was written
 
     assert flow_module._find_ready_package(board.tmp_path, AppUpdate(version=NEWER, download_url=PACKAGE_URL)) is None
-    assert not package.exists(), "the truncated zip is removed so the next start downloads cleanly"
+    assert not installer.exists(), "the truncated installer is removed so the next start downloads cleanly"
 
 
 def _fake_download(monkeypatch: pytest.MonkeyPatch, payload: bytes) -> None:
@@ -587,24 +533,31 @@ def _fake_download(monkeypatch: pytest.MonkeyPatch, payload: bytes) -> None:
 
 
 def test_download_discards_a_package_that_fails_validation(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    """A saved HTML login page must never reach the OS installer (revision 34)."""
+    """A saved HTML login page must never reach the OS installer."""
     _fake_download(monkeypatch, b"<html>gateway login</html>")
 
     assert flow_module._download_package(PACKAGE_URL, tmp_path) is None
-    assert not (tmp_path / "AIxCoding-999.0.0.zip").exists(), "the rejected file is deleted, not installed"
+    assert not (tmp_path / "AIxCoding-999.0.0.deb").exists(), "the rejected file is deleted, not installed"
 
 
-def test_download_unpacks_the_zip_and_returns_the_installer(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    """The flow hands the launcher the installer inside the zip, not the zip (revision 34)."""
-    package = _make_release_zip(tmp_path / "payload")
-    _fake_download(monkeypatch, package.read_bytes())
+def test_download_returns_the_direct_installer(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """The flow hands the launcher the downloaded installer itself (no archive step)."""
+    payload = b"!<arch>\n" + b"x" * 2048
+    _fake_download(monkeypatch, payload)
 
     installer = flow_module._download_package(PACKAGE_URL, tmp_path)
 
-    assert installer is not None
-    assert installer.parent == tmp_path / flow_module._UNPACKED_DIR_NAME, "the extraction stays under unpacked/"
-    assert installer.name == f"AIxCoding-{NEW_VERSION}.deb"
-    assert (tmp_path / "AIxCoding-999.0.0.zip").is_file(), "the zip stays beside the unpacked tree"
+    assert installer == tmp_path / "AIxCoding-999.0.0.deb"
+    assert installer is not None and installer.read_bytes() == payload
+    assert not list(tmp_path.glob("*.part")), "no partial file is left behind"
+
+
+def test_download_rejects_a_retired_zip_package(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """A backend still handing out the old zip wrapper is refused instead of unpacked."""
+    _fake_download(monkeypatch, b"PK\x03\x04" + b"x" * 2048)
+
+    assert flow_module._download_package("http://m/AIxCoding-999.0.0.zip", tmp_path) is None
+    assert not (tmp_path / "AIxCoding-999.0.0.zip").exists(), "the retired archive is deleted"
 
 
 async def test_fresh_check_skips_a_version_the_user_skipped_once(board: Any) -> None:

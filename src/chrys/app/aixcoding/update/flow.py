@@ -9,9 +9,9 @@ same exemptions the upstream check grants), a FRESH check on every start
 display decision (a candidate equal to the running version, or one the user
 already skipped, shows nothing — revisions 9/32), the confirm dialog, and
 on "update now" the single install path: download the manifest's
-``artifact.url`` package to ``<config_dir>/updates/<version>/`` (reused when
-the same version is already on disk and verifies), then the confirm-only
-ready dialog, then the detached wrapper.  Everything is fail-safe: any
+``artifact.url`` native installer directly to ``<config_dir>/updates/<version>/``
+(reused when the same version is already on disk and verifies), then the
+confirm-only ready dialog, then the detached wrapper.  Everything is fail-safe: any
 problem ends the task silently and the TUI starts exactly as it would
 without it.  A failed install no longer gates anything (revision 32: the D2
 failure tally and the skip-today marker are retired); download failures
@@ -28,10 +28,9 @@ import json
 import logging
 import os
 import shutil
-import stat
+import sys
 import threading
 import time
-import zipfile
 from dataclasses import replace
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -85,19 +84,29 @@ _DOWNLOAD_READ_TIMEOUT = 60.0
 
 _LAUNCH_FAILED_NOTICE = "自动更新未能启动，请稍后重试或手动更新。"
 
-#: The download is a ZIP for every platform (design revision 34): the backend
-#: wraps the native installer inside it, so the client unpacks the archive and
-#: launches the installer it finds.  Only a zip is accepted — a pre-34 archive
-#: (``.tar.gz`` / the old Windows ``.zip`` of ``aixcoding-cli.exe``) must never
-#: reach the OS installer.
-_PACKAGE_SUFFIX = ".zip"
-_PACKAGE_MAGIC = b"PK\x03\x04"
-_MIN_PACKAGE_BYTES = 1024
-#: Member suffixes the release zip may carry as "the installer to launch".
+#: The backend serves the platform's native installer directly (no outer zip
+#: archive): the client downloads, validates and launches it as-is.  Only the
+#: known installer suffixes are accepted — a legacy archive (``.zip`` /
+#: ``.tar.gz``) and the old portable ``aixcoding-cli.exe`` must never reach the
+#: OS installer.
 _INSTALLER_SUFFIXES = frozenset({".exe", ".msi", ".pkg", ".deb", ".rpm"})
-#: The pre-34 package's own entry — an archive member, never an installer.
+#: Container magic per installer suffix (HTML error pages and legacy archives
+#: must fail the structural check before reaching the OS launcher).
+_INSTALLER_MAGICS = {
+    ".exe": b"MZ",
+    ".msi": b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1",
+    ".pkg": b"xar!",
+    ".deb": b"!<arch>\n",
+    ".rpm": b"\xed\xab\xee\xdb",
+}
+_MIN_PACKAGE_BYTES = 1024
+#: Fallback installer suffix when a download URL has no usable basename.
+_DEFAULT_PACKAGE_SUFFIXES = {"win32": ".exe", "darwin": ".pkg", "linux": ".deb"}
+#: The pre-34 portable entry, never an installer.
 _LEGACY_INSTALLER_NAME = "aixcoding-cli.exe"
-_UNPACKED_DIR_NAME = "unpacked"
+#: The retired zip-wrapping flow's unpack directory, cleaned up when a stale
+#: cache is rejected.
+_LEGACY_UNPACKED_DIR_NAME = "unpacked"
 #: Windows reserved device names (extension included): ``aux.exe`` opens the
 #: DOS device rather than a file, so such a member (or URL basename) is refused
 #: instead of being written (peer review F5).
@@ -342,17 +351,17 @@ async def _flow(app: ChrysApp, screen: MainScreen) -> None:
 async def _confirm_update(app: ChrysApp, config_dir, update: AppUpdate) -> Path | None:
     """Get the installer on disk, then show the ready dialog; None stops the flow.
 
-    The single install path (design revision 21, package shape revision 34): a
-    same-version zip already downloaded, verified and unpacked is reused;
-    otherwise the manifest URL is downloaded, verified and unpacked now.
-    Download failures notify and stop — no dialog, and the next start simply
-    retries (revision 32 retired the failure tally that used to count them).
+    The single install path (design revision 21, direct installer): a
+    same-version installer already downloaded and verified is reused;
+    otherwise the manifest URL is downloaded and verified now.  Download
+    failures notify and stop — no dialog, and the next start simply retries
+    (revision 32 retired the failure tally that used to count them).
     There is no content-digest step: the frozen contract's ``artifact`` carries
     none (design revision 24).
     """
-    # Off the event loop: the reuse check opens the zip (tens of MB, central
-    # directory plus magic) and drops a rejected cache tree, so it would stall
-    # the TUI for as long as those disk reads take (peer review F7).
+    # Off the event loop: the reuse check reads and validates the installer
+    # (tens of MB) and drops a rejected cache tree, so it would stall the TUI
+    # for as long as those disk reads take (peer review F7).
     installer_path = await asyncio.to_thread(_find_ready_package, config_dir, update)
     if installer_path is None:
         if not update.download_url:
@@ -380,14 +389,22 @@ def _package_dir(config_dir, version: str) -> Path:
     return _updates_root(config_dir) / version
 
 
+def _default_package_name() -> str:
+    """Fallback file name for a nameless URL, carrying this platform's installer suffix."""
+    suffix = _DEFAULT_PACKAGE_SUFFIXES.get(sys.platform, ".deb")
+    return f"aixcoding-update-package{suffix}"
+
+
 def _safe_url_basename(url: str) -> str:
-    """The URL's file name, sanitized; a nameless URL degrades to a fixed zip name.
+    """The URL's file name, sanitized; a nameless URL degrades to a fixed installer name.
 
     ``package.json`` is reserved out of the way too (peer review N2): it is
     this directory's metadata file, and a package written under that name
     would be overwritten by ``_write_package_meta`` and then handed to the
-    unzip step as JSON.  The fallback keeps the release suffix so a nameless
-    URL still produces a file ``_package_problem`` can accept (revision 34).
+    launcher as JSON.  The fallback keeps an installer suffix so a nameless
+    URL still produces a file ``_package_problem`` can accept.  A basename
+    WITH a name but no installer suffix (e.g. ``/download``) is left as-is and
+    rejected by ``_package_problem`` — the client never guesses an extension.
     """
     name = Path(urlsplit(url).path).name.strip()
     if (
@@ -397,19 +414,18 @@ def _safe_url_basename(url: str) -> str:
         or "\\" in name
         or _is_windows_device_name(name)
     ):
-        return f"aixcoding-update-package{_PACKAGE_SUFFIX}"
+        return _default_package_name()
     return name
 
 
 def _find_ready_package(config_dir, update: AppUpdate) -> Path | None:
-    """The unpacked installer for THIS version that is still usable; None otherwise.
+    """The downloaded installer for THIS version that is still usable; None otherwise.
 
     Reuse requires the metadata written after the last successful download
-    (same version), the zip itself — re-validated on EVERY start (revision 34,
-    peer review): a truncated download or a pre-34 cache (an archive the old
-    wrapper extracted itself) would otherwise be handed to the OS installer —
-    and the installer already unpacked from it.  A cache that fails any check
-    is deleted, metadata included, so the caller downloads cleanly again.
+    (same version) and the installer itself — re-validated on EVERY start: a
+    truncated download or a legacy zip cache would otherwise be handed to the
+    OS installer.  A cache that fails any check is deleted, metadata and legacy
+    unpacked tree included, so the caller downloads cleanly again.
     """
     directory = _package_dir(config_dir, update.version)
     meta_path = directory / _PACKAGE_META_NAME
@@ -420,14 +436,7 @@ def _find_ready_package(config_dir, update: AppUpdate) -> Path | None:
     if not isinstance(meta, dict) or meta.get("version") != update.version:
         return None
     name = meta.get("package")
-    installer_name = meta.get("installer")
-    if not _is_plain_file_name(name) or not isinstance(installer_name, str):
-        return None
-    # Join the NORMALIZED member, not the raw string: a metadata path written on
-    # another platform may use backslashes, and Path would then treat it as one
-    # file name (peer review: benign miss, never a security issue).
-    installer_member = _safe_member_path(installer_name)
-    if installer_member is None:
+    if not isinstance(name, str) or not _is_plain_file_name(name):
         return None
     package_path = directory / name
     problem = _package_problem(package_path)
@@ -435,12 +444,7 @@ def _find_ready_package(config_dir, update: AppUpdate) -> Path | None:
         _detail_log.log(_DETAIL_LEVEL, "缓存的更新包校验失败：%s（%s）", problem, package_path)
         _drop_cached_package(directory, name)
         return None
-    installer_path = directory / installer_member
-    if not installer_path.is_file():
-        _detail_log.log(_DETAIL_LEVEL, "缓存的安装程序缺失，重新下载（%s）。", installer_path)
-        _drop_cached_package(directory, name)
-        return None
-    return installer_path
+    return package_path
 
 
 def _is_plain_file_name(value: object) -> bool:
@@ -451,29 +455,27 @@ def _is_plain_file_name(value: object) -> bool:
 
 
 def _drop_cached_package(directory: Path, package_name: str) -> None:
-    """Best-effort removal of a cache this client will not reuse (revision 34).
+    """Best-effort removal of a cache this client will not reuse.
 
-    The zip, its metadata and the unpacked tree go together: a partial removal
-    would let the next start trust a half-deleted cache again.
+    The installer, its metadata and any legacy unpacked tree go together: a
+    partial removal would let the next start trust a half-deleted cache again.
     """
     for victim in (directory / package_name, directory / _PACKAGE_META_NAME):
         with contextlib.suppress(OSError):
             victim.unlink(missing_ok=True)
-    shutil.rmtree(directory / _UNPACKED_DIR_NAME, ignore_errors=True)
+    shutil.rmtree(directory / _LEGACY_UNPACKED_DIR_NAME, ignore_errors=True)
 
 
 def _write_package_meta(config_dir, update: AppUpdate, installer_path: Path) -> None:
     """Stamp the download as complete (the reuse marker for the next start).
 
-    ``package`` names the zip on disk (the same sanitized basename the download
-    used), ``installer`` its unpacked launch target relative to the version
-    directory — the reuse path re-checks both (revision 34).
+    ``package`` names the installer on disk (the same sanitized basename the
+    download used); the reuse path re-checks it.
     """
     payload = json.dumps(
         {
             "version": update.version,
-            "package": _safe_url_basename(update.download_url),
-            "installer": installer_path.relative_to(_package_dir(config_dir, update.version)).as_posix(),
+            "package": installer_path.name,
             "url": update.download_url,
             "downloaded_at": time.time(),
         },
@@ -487,49 +489,32 @@ def _write_package_meta(config_dir, update: AppUpdate, installer_path: Path) -> 
 
 
 def _package_problem(path: Path) -> str | None:
-    """Why the downloaded file is not a release zip carrying an installer, or None.
+    """Why the downloaded file is not a native installer, or None.
 
-    Structural checks only (revision 34): the suffix is ``.zip``, the file is
-    big enough and starts with the zip magic, the archive opens, and it holds
-    at least one native installer member.  A pre-34 archive (``.tar.gz``, or
-    the old Windows ``.zip`` whose entry was ``aixcoding-cli.exe``) fails the
-    suffix or member check, so it can never be launched as an installer.
-    Authenticity stays the platform's job (Authenticode / Developer ID / dpkg
-    signature), never a home-grown digest.
+    Structural checks only: the suffix is one of the platform installer types
+    (a legacy ``.zip``/``.tar.gz`` archive or the old portable
+    ``aixcoding-cli.exe`` is refused), the file is big enough and starts with
+    that installer container's magic.  Authenticity stays the platform's job
+    (Authenticode / Developer ID / dpkg signature), never a home-grown digest.
     """
     suffix = path.suffix.lower()
-    if suffix != _PACKAGE_SUFFIX:
-        return f"扩展名不是 {_PACKAGE_SUFFIX}（收到 {suffix or '无扩展名'}）"
+    if suffix not in _INSTALLER_SUFFIXES:
+        allowed = "/".join(sorted(_INSTALLER_SUFFIXES))
+        return f"扩展名不是安装程序（收到 {suffix or '无扩展名'}，允许 {allowed}）"
+    if path.name.lower() == _LEGACY_INSTALLER_NAME:
+        return f"{_LEGACY_INSTALLER_NAME} 是旧版 CLI 可执行文件，不是安装程序"
+    magic = _INSTALLER_MAGICS[suffix]
     try:
         size = path.stat().st_size
         if size < _MIN_PACKAGE_BYTES:
             return f"文件过小（{size} 字节，至少 {_MIN_PACKAGE_BYTES}）"
         with path.open("rb") as stream:
-            prefix = stream.read(len(_PACKAGE_MAGIC))
-        if prefix != _PACKAGE_MAGIC:
-            return f"文件头 {prefix!r} 不是 zip（期望 {_PACKAGE_MAGIC!r}）"
-        with zipfile.ZipFile(path) as archive:
-            members = [info.filename for info in archive.infolist() if not info.is_dir()]
+            prefix = stream.read(len(magic))
     except OSError as exc:
         return f"无法读取：{exc}"
-    except zipfile.BadZipFile as exc:
-        return f"不是有效的 zip：{exc}"
-    if not any(_is_installer_member(name) for name in members):
-        return "压缩包内未找到安装程序（.exe/.msi/.pkg/.deb/.rpm）"
+    if prefix != magic:
+        return f"文件头 {prefix!r} 不是有效的 {suffix} 安装程序（期望 {magic!r}）"
     return None
-
-
-def _member_name(name: str) -> str:
-    """A zip member's file name with either separator style normalized."""
-    return name.replace("\\", "/").rsplit("/", 1)[-1].lower()
-
-
-def _is_installer_member(name: str) -> bool:
-    """True for a member that is a native installer, not the legacy CLI entry."""
-    base = _member_name(name)
-    if base == _LEGACY_INSTALLER_NAME:
-        return False
-    return Path(base).suffix.lower() in _INSTALLER_SUFFIXES
 
 
 def _is_windows_device_name(name: str) -> bool:
@@ -538,69 +523,15 @@ def _is_windows_device_name(name: str) -> bool:
     return stem in _WINDOWS_DEVICE_NAMES
 
 
-def _safe_member_path(name: str) -> Path | None:
-    """A member's destination relative to the unpack root, or None when it escapes.
-
-    The zip arrives over plain HTTP and its content is executed after unpacking
-    (revision 34), so absolute names, drive letters, ``..`` components and
-    Windows device names are refused instead of being written outside
-    ``unpacked/`` (or into a device — peer review F5).
-    """
-    normalized = name.replace("\\", "/")
-    if normalized.startswith("/") or (len(normalized) > 1 and normalized[1] == ":"):
-        return None
-    parts = [part for part in normalized.split("/") if part not in {"", "."}]
-    if not parts or ".." in parts:
-        return None
-    if any(_is_windows_device_name(part) for part in parts):
-        return None
-    return Path(*parts)
-
-
-def _unpack_installer(package: Path, directory: Path) -> Path | None:
-    """Extract the release zip under ``unpacked/`` and return the installer inside.
-
-    Runs on the download thread (never on the event loop): the archive can be
-    tens of MB.  The unpacked tree is rebuilt from scratch each time, symlink
-    members are refused, and the first installer member (shallowest path, so a
-    deterministic pick) becomes the launch target.  None on any failure — the
-    caller reports the download as failed and retries on the next start.
-    """
-    root = directory / _UNPACKED_DIR_NAME
-    shutil.rmtree(root, ignore_errors=True)
-    try:
-        with zipfile.ZipFile(package) as archive:
-            members = [info for info in archive.infolist() if not info.is_dir()]
-            installers: list[Path] = []
-            for info in members:
-                relative = _safe_member_path(info.filename)
-                if relative is None or stat.S_ISLNK(info.external_attr >> 16):
-                    raise ValueError(f"unsafe member: {info.filename!r}")
-                destination = root / relative
-                destination.parent.mkdir(parents=True, exist_ok=True)
-                with archive.open(info) as source, destination.open("wb") as sink:
-                    shutil.copyfileobj(source, sink)
-                if _is_installer_member(info.filename):
-                    installers.append(destination)
-    except OSError, ValueError, zipfile.BadZipFile:
-        shutil.rmtree(root, ignore_errors=True)
-        return None
-    if not installers:
-        shutil.rmtree(root, ignore_errors=True)
-        return None
-    return min(installers, key=lambda path: (len(path.relative_to(root).parts), str(path)))
-
-
 def _download_package(url: str, directory: Path) -> Path | None:
-    """Download the release zip, unpack it, and return the installer inside.
+    """Download the release installer and return it, or None when it fails validation.
 
     Runs on a daemon thread (upstream's ``_fetch_in_background`` pattern —
     a hanging connection cannot be cancelled, so the thread is simply left
     behind at exit).  The body lands in a ``.part`` sibling and is renamed
     only on completion, so a killed download never leaves a usable package.
-    A completed zip must pass ``_package_problem`` (suffix, size, magic, an
-    installer member) and unpack cleanly (revision 34: every platform now
-    ships a zip around the installer), otherwise nothing is handed on.
+    A completed file must pass ``_package_problem`` (installer suffix, size,
+    container magic), otherwise nothing is handed on.
     ``trust_env=False`` like every aixcoding client: the intranet endpoint
     is reached directly, untouched by local proxy variables.
     """
@@ -630,11 +561,7 @@ def _download_package(url: str, directory: Path) -> Path | None:
             with contextlib.suppress(OSError):
                 target.unlink(missing_ok=True)
             return None
-        installer = _unpack_installer(target, directory)
-        if installer is None:
-            _detail_log.log(_DETAIL_LEVEL, "新版本安装包解压失败：%s（url=%s）", target, url)
-            return None
-        return installer
+        return target
     except Exception:
         _detail_log.log(_DETAIL_LEVEL, "新版本下载失败：%s", url, exc_info=True)
         with contextlib.suppress(OSError):
@@ -643,10 +570,9 @@ def _download_package(url: str, directory: Path) -> Path | None:
 
 
 async def _download_in_background(config_dir, update: AppUpdate) -> Path | None:
-    """``_download_package`` on a daemon thread of its own — zip, check, unpack.
+    """``_download_package`` on a daemon thread of its own — download and validate the installer.
 
-    The result is the INSTALLER inside the zip (revision 34), not the archive:
-    the unpack step costs the same thread, never the event loop.
+    The result is the INSTALLER itself, already validated for the OS launcher.
     """
     loop = asyncio.get_running_loop()
     answer: asyncio.Future[Path | None] = loop.create_future()

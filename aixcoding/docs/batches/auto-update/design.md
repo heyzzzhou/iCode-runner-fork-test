@@ -915,6 +915,58 @@
 > **已知限制**：系统策略拦截 wrapper 脚本的机器上自动更新无法启动，用户每次只会看到上述
 > 启动失败提示，需手动安装。
 
+> 2026-12-22（三十六）**后端改为直接下发原生安装包（无外层 zip）：移除客户端解压步骤**。
+> 触发事实：后端 `artifact.url` 不再返回 `release-installers-...zip`，而是直接返回该平台
+> 安装程序文件（Windows `.exe`/`.msi`、macOS `.pkg`、Linux `.deb`/`.rpm`）；按用户指示
+> "下载改成直接是安装包，保持原有不同平台的逻辑"，修订三十四的 zip 包裹/解压链路退役。
+>
+> ① **包形态与校验（flow）**：只接受安装程序后缀（`.exe`/`.msi`/`.pkg`/`.deb`/`.rpm`），
+> 拒绝 `.zip`/`.tar.gz` 归档与旧 `aixcoding-cli.exe` 便携入口；在 `.part` → 正式名
+> `replace` 后校验 ≥1024 字节 + 容器 magic（`.exe`→`MZ`、`.msi`→OLE
+> `D0 CF 11 E0 A1 B1 1A E1`、`.pkg`→`xar!`、`.deb`→`!<arch>\n`、`.rpm`→
+> `ED AB EE DB`），任一不符写 detail「新版本安装包校验失败：…」、删除文件并返回 None。
+> 下载完成直接返回该安装程序路径，不再调用 `_unpack_installer`。
+>
+> ② **退役解压逻辑**：删除 `_unpack_installer`、`_safe_member_path`、
+> `_is_installer_member`、`_member_name`、`_PACKAGE_SUFFIX`/`_PACKAGE_MAGIC`/
+> `_UNPACKED_DIR_NAME`；`_drop_cached_package` 仍清理遗留 `unpacked/` 目录（仅用于删除
+> 旧版本缓存，不再写入）。无文件名 URL 的兜底名带当前平台安装程序后缀
+> （`_DEFAULT_PACKAGE_SUFFIXES`：win32 `.exe` / darwin `.pkg` / linux `.deb`）。
+>
+> ③ **复用与元数据**：`package.json` 的 `package` 直接记录安装程序文件名，删除
+> `installer` 字段；`_find_ready_package` 每次启动重验该文件，失败即删包、元数据与
+> 遗留 `unpacked/`；旧修订 34 缓存（zip + unpacked）因后缀/文件校验不过自然淘汰。
+>
+> ④ **平台启动逻辑不变**：runner 仍按平台模拟双击——macOS `open <pkg>`、Linux
+> `xdg-open <deb>`、Windows `Start-Process <exe>`；等待父进程退出、就绪弹框、失败三行
+> 提示、启动握手与中文文案口径均不变。
+>
+> ⑤ **mock**：默认 `artifact.url` 改为直接指向
+> `release-installers-<platform>-v<version>.<ext>`（`.exe`/`.pkg`/`.deb`，假字节带对应
+> magic）；旧 `.zip`/`.tar.gz` 路由保留用于归档形态对比演练；README/测试同步。
+>
+> ⑥ **测试**：`test_flow.py` 重写直接安装包校验/下载/复用/旧缓存清理用例；
+> `test_update_server.py` 断言默认 URL 直接返回带 magic 的安装包（非 zip）；
+> `mock/update/README.md` 同步。实跑：auto_update + mock + logging_coverage
+> **186 passed, 2 skipped**；ruff/format、ty 目标路径全过；完整定制套件 1833 passed、
+> 49 skipped、6 failed（`telemetry/test_binary_cd.py` 因本机缺 `sha256sum`，与本次无关）。
+>
+> ⑦ **被本条取代的正文**（R10 原行不改写）：修订三十四①②③（zip 校验、客户端解压到
+> `unpacked/`、`package.json.installer` 字段与元数据路径归一）、修订三十三②的扩展名说明
+> 由本条①取代；修订三十四⑧的 mock 默认 URL 改为本条⑤。
+>
+> ⑧ **评审非阻塞观察处置（2026-12-22）**：① 明确 `_safe_url_basename` 兜底边界——
+> 仅在无 basename（空/`/`/`.`/`..`/`package.json`/设备名）时按平台补安装程序后缀；
+> **有 basename 但无安装程序后缀**（如 `http://host/download`）不猜扩展名，保持原样并在
+> `_package_problem` 被后缀白名单拒绝（安全降级，不下载为可执行目标）；②
+> `runner.py` 模块 docstring 修订号补全为 `revisions 33/34/36`。评审结论 Approve、无
+> blocker。
+>
+> 零上游文件、R2 清单（3 个上游文件及各自行数）未变、零登记号、零新增豁免（`stat`/
+> `zipfile` 移除，`shutil` 仍为标准库）；按 DEVELOPMENT §4.1 不触发重签，头部签认字段保持
+> 责任人 2026-11-12 本人落盘值。本条由 AI 追加、git 留痕；同批 requirements / test-plan /
+> manual-testing / verification / self-review / plan 同步。
+
 ## 0. 前置事实
 
 1. **上游检查与本批并存**：上游 `app/update_check.py`（每日一次查 PyPI→GitHub，欢迎页

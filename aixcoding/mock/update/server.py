@@ -54,14 +54,15 @@ client's parse-failure and structure-mismatch silent paths respectively.
 
 Since design revision 21 the manifest's ``artifact.url`` is the update's
 single install path, so this mock also SERVES a package: any
-``GET /mock-attachments/<name>`` answers deterministic fake bytes.  Revision
-34 froze the shape to "a zip around the platform's native installer"
-(``release-installers-<platform>-v<version>.zip`` holding
-``AIxCoding-<version>.exe/.pkg/.deb`` with the matching header), so the default
-URL always ends in ``.zip``; the legacy ``aixcoding-cli`` tar.gz/zip bytes stay
-available by name for drills on the retired shape.  No digest is advertised —
-the frozen contract's ``artifact`` has none (design revision 24) — and
-``download_url`` may point anywhere (404 drills for the download-failure path).
+``GET /mock-attachments/<name>`` answers deterministic fake bytes.  The
+current shape is the platform's native installer served DIRECTLY
+(``release-installers-<platform>-v<version>.exe/.pkg/.deb`` with the matching
+header), so the default URL ends in the platform installer suffix; legacy
+``.zip`` (the retired zip-around-installer shape) and ``aixcoding-cli``
+tar.gz bytes stay available by name for drills on the retired shapes.  No
+digest is advertised — the frozen contract's ``artifact`` has none (design
+revision 24) — and ``download_url`` may point anywhere (404 drills for the
+download-failure path).
 
 Run it from the repository root::
 
@@ -134,8 +135,8 @@ _SEMVER_RE = re.compile(r"^\d+\.\d+\.\d+(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$
 # domain maps 1:1 (win32→windows, darwin→macos, linux stays linux).
 _FRIENDLY_PLATFORM = {"win32": "windows", "darwin": "macos", "linux": "linux"}
 
-#: The native installer extension per contract platform (revisions 33/34: the
-#: installer sits INSIDE the platform's release zip, the URL itself is ``.zip``).
+#: The native installer extension per contract platform (the backend serves
+#: the platform's installer directly, no outer archive).
 _PACKAGE_EXTENSIONS = {"win32": "exe", "darwin": "pkg", "linux": "deb"}
 
 
@@ -162,15 +163,16 @@ class MockUpdateConfig:
     def artifact_url_for(self, platform: str) -> str:
         """The download URL handed out in the manifest for this platform.
 
-        Revision 34: EVERY platform is handed a zip that carries its native
-        installer (``.exe`` win32 / ``.pkg`` darwin / ``.deb`` linux), named
-        like the real release (``release-installers-<platform>-v<version>.zip``).
-        The fake bytes below answer with a valid zip, installer header included,
-        so the client's validation and unzip step pass.
+        EVERY platform is handed its native installer DIRECTLY (``.exe`` win32
+        / ``.pkg`` darwin / ``.deb`` linux), named like the real release
+        (``release-installers-<platform>-v<version>.<ext>``).  The fake bytes
+        below answer with the matching installer header, so the client's
+        validation and launch path pass without any archive step.
         """
         if self.download_url:
             return self.download_url
-        return f"{self.base_url}{ATTACHMENTS_ROUTE}release-installers-{platform}-v{self.version}.zip"
+        extension = _PACKAGE_EXTENSIONS[platform]
+        return f"{self.base_url}{ATTACHMENTS_ROUTE}release-installers-{platform}-v{self.version}.{extension}"
 
     def artifact_url(self) -> str:
         """The download URL handed out in the manifest (platform-neutral snapshot view)."""
@@ -395,19 +397,20 @@ def _etag_of(body: bytes) -> str:
     return hashlib.sha256(body).hexdigest()
 
 
-# --- Fake package (design revision 34: the flow downloads a ``.zip``, validates
-# --- it, unpacks it and launches the native installer inside, so the mock must
-# --- serve exactly that shape).
+# --- Fake package: the flow downloads the platform's native installer
+# --- directly, validates it and launches it, so the mock must serve exactly
+# --- that shape).
 #
-# Each platform's ``.zip`` carries one fake native installer
-# (``AIxCoding-<version>.<ext>``) whose header prefix matches the real one
-# (``MZ`` / ``xar!`` / ar), so a download + validate + unpack drill exercises
-# the production shape.  ``AIXCODING_UPDATE_FAKE_INSTALL=1`` keeps the wrapper
-# from launching it, so a developer machine is never touched.  The retired
-# archive shape (a ``tar.gz`` holding a fake ``aixcoding-cli`` entry) is still
-# generated for drills that compare against the pre-34 layout.  Bytes are
-# deterministic (fixed timestamps), so repeated downloads of the same package
-# are byte-identical across requests and restarts.
+# Each platform answers with fake native installer bytes
+# (``release-installers-<platform>-v<version>.<ext>``) whose header prefix
+# matches the real one (``MZ`` / ``xar!`` / ar), so a download + validate drill
+# exercises the production shape.  ``AIXCODING_UPDATE_FAKE_INSTALL=1`` keeps the
+# wrapper from launching it, so a developer machine is never touched.  The
+# retired archive shapes (a ``.zip`` around an installer / a ``tar.gz`` holding
+# a fake ``aixcoding-cli`` entry) are still generated by name for drills that
+# compare against the older layouts.  Bytes are deterministic (fixed
+# timestamps), so repeated downloads of the same package are byte-identical
+# across requests and restarts.
 
 _FAKE_CLI_SCRIPT = (
     "#!/bin/sh\n"
@@ -422,9 +425,8 @@ _FAKE_CLI_SCRIPT = (
 def _fake_installer_bytes(name: str) -> bytes | None:
     """Fake NATIVE INSTALLER bytes for ``name``, or None for an archive name.
 
-    The client validates the release zip and launches the installer it unpacks
-    (design revisions 33/34), so each of the three installer shapes answers with
-    a real header prefix even when it sits inside the fake zip.
+    The client validates the installer directly and launches it, so each
+    installer shape answers with a real header prefix.
     """
     header = {
         ".exe": b"MZ\x90\x00",  # PE/DOS header prefix
@@ -446,11 +448,11 @@ def _fake_platform_from_name(name: str) -> str:
 
 
 def _fake_release_zip(name: str, version: str) -> bytes:
-    """A deterministic zip carrying the platform's native installer (revision 34).
+    """A deterministic retired-shape zip carrying the platform's native installer.
 
-    The member is named like the real artifact (``AIxCoding-<version>.<ext>``)
-    and carries that installer's header, so a client download + unzip drill
-    exercises exactly the production shape.
+    The member is named like the artifact (``AIxCoding-<version>.<ext>``) and
+    carries that installer's header, kept for drills on the old zip-wrapped
+    shape.
     """
     extension = _PACKAGE_EXTENSIONS[_fake_platform_from_name(name)]
     member = f"AIxCoding-{version}.{extension}"
@@ -470,8 +472,8 @@ def _fake_package_bytes(name: str, version: str) -> bytes:
     """Build the fake package for ``name`` — deterministic bytes.
 
     A plain installer name answers with installer bytes; a ``.zip`` answers with
-    the release zip around the platform's installer (revision 34); the tar.gz
-    branch stays for drills on the retired archive shape.
+    the retired zip around the platform's installer; the tar.gz branch stays for
+    drills on the retired tar.gz shape.
     """
     installer = _fake_installer_bytes(name)
     if installer is not None:

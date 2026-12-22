@@ -68,11 +68,11 @@ server = create_server(MockUpdateConfig(mode="no_update"), host="127.0.0.1", por
 win32→windows），`version`、下载地址与 `forceUpgrade` 可配置，任意客户端形态发起
 都能拿到自洽的应答。
 
-`/mock-attachments/<name>` 提供的假包：默认 URL 为
-`release-installers-<platform>-v<version>.zip`（revision 34：所有平台都是 zip），
-zip 内是平台的安装程序（`AIxCoding-<version>.exe/.pkg/.deb`，字节带各自 magic
-`MZ` / `xar!` / ar 头），客户端下载后解压即可启动；旧 `cli` 世代的
-`.zip` / `.tar.gz`（内含 `aixcoding-cli`）仍可按名请求，用于归档形态对比演练。
+`/mock-attachments/<name>` 提供的假包：默认 URL 直接指向平台的安装程序
+`release-installers-<platform>-v<version>.exe/.pkg/.deb`（字节带各自 magic
+`MZ` / `xar!` / ar 头），客户端下载校验后直接交给系统启动，不再经过 zip 解压；
+旧 `cli` 世代的 `.zip`（内含安装程序）与 `.tar.gz`（内含 `aixcoding-cli`）仍可按名请求，
+用于归档形态对比演练。
 
 响应格式错误演练参数组（仅作用于 200 应答，经 `/debug/config` 切换）：
 
