@@ -8,32 +8,33 @@ Enter `/workspace new <name>` to create a workspace for related folders and conv
 
 The CLI ships six installers. Before installing, download the matching one for your operating system from the download page `http://aicoding.s.bocsys.cn/#/homeDown/index`:
 
-| Platform | Installer |
-|---|---|
-| Windows (x64) | `AIxCoding-cli-windows-x64-v<version>.exe` |
-| Windows (ARM64) | `AIxCoding-cli-windows-arm64-v<version>.exe` |
-| macOS (Intel) | `AIxCoding-cli-macos-x64-v<version>.pkg` |
-| macOS (Apple silicon) | `AIxCoding-cli-macos-arm64-v<version>.pkg` |
-| Kylin OS / UnionTech OS (x64) | `AIxCoding-cli-linux-x64-v<version>.deb` |
-| Kylin OS / UnionTech OS (ARM64) | `AIxCoding-cli-linux-arm64-v<version>.deb` |
-
-### Windows
-
-1. Double-click the downloaded installer and run it. If your system blocks installation or cannot verify the publisher, stop: check the package signature, or compare its SHA256 digest with one obtained independently from a trusted release channel (see [Build information](../guides/daily-use/build-info.md)); if you cannot verify the source or the installer is still blocked, contact support.
-2. The setup wizard is in English. Follow the prompts and click **Install** to start; the installation offers no choices for the install location or other options. After you click **Install**, if an earlier version is installed the wizard may ask whether to replace the existing commands; choose **Yes**. Your settings and sessions are kept.
-3. When the installation completes, click **Finish** to close the wizard, and then open a new terminal.
-
-### macOS
-
-1. Double-click the downloaded `.pkg` package to open the Install AIxCoding-CLI wizard, which walks through the Introduction, Destination Select and Installation Type pages.
-2. If macOS says the package cannot be verified, stop and handle it as above: check the package signature or its SHA256 digest; if you cannot verify the source or the installer is still blocked, contact support.
-3. On the Installation Type page click Install, and click Close once the installer reports that the installation succeeded.
+| Platform |
+|---|
+| Galaxy Kylin |
+| UnionTech OS |
+| Windows (ARM) |
+| Windows (Intel/AMD) |
+| macOS (Apple silicon) |
+| macOS (Intel) |
 
 ### Kylin OS / UnionTech OS
 
 1. Double-click the downloaded `.deb` package to open the installer.
 2. When the installer says that authentication is required to install the package, select your user, enter your password, and click Authorize.
 3. Click Install and wait until it reports that the installation succeeded; if it says the same version is already installed, you can click Reinstall.
+
+### Windows
+
+1. Double-click the downloaded installer. If Windows reports that Smart App Control blocked the app because it may be unsafe, turn Smart App Control off first: open Settings → Privacy & security → Windows Security → App & browser control → Smart App Control settings, choose Off, and then run the installer again.
+2. In the setup wizard, choose the installation location and click **Install** to start.
+3. On the final page you can select Run AIxCoding and Create a desktop shortcut, then click Finish to close the installer.
+4. If you did not select Run AIxCoding, open a new terminal.
+
+### macOS
+
+1. Double-click the downloaded `.pkg` package to open the Install AIxCoding-CLI wizard, which walks through the Introduction, Destination Select and Installation Type pages.
+2. If macOS says the package cannot be opened because Apple cannot verify the software, open System Settings → Privacy & Security, allow the package to run under Security, and then open the package again.
+3. On the Installation Type page click Install, and click Close once the installer reports that the installation succeeded.
 
 ### Verify the installation
 
