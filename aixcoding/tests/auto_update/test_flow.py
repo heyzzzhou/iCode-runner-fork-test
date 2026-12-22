@@ -19,6 +19,7 @@ import contextlib
 import gzip
 import json
 import logging
+import threading
 import time
 from pathlib import Path
 from types import SimpleNamespace
@@ -654,7 +655,12 @@ def _fake_download(
     status_code: int = 200,
     headers: dict[str, str] | None = None,
 ) -> None:
-    """Serve ``payload`` as the download body, without a network or an httpx install."""
+    """Serve ``payload`` as a plain identity download body, without a network or an httpx install.
+
+    This fake models an identity response only: ``num_bytes_downloaded`` always
+    equals the decoded payload length.  Content-coding cases must go through a
+    real ``httpx.MockTransport`` + ``httpx.ByteStream`` response instead.
+    """
 
     class _Response:
         def __init__(self) -> None:
@@ -737,13 +743,14 @@ def test_download_requests_identity_and_accepts_a_gzip_negotiated_installer(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
 ) -> None:
-    """N1: Content-Length is the encoded length — never negotiate gzip for the installer.
+    """N1/B3: ask for ``Accept-Encoding: identity`` and accept the complete plain body.
 
-    A real httpx client with a MockTransport that honours Accept-Encoding: when
-    the request offers gzip the server gzips and ``iter_bytes()`` decodes it,
-    so the decoded byte count would not match the encoded Content-Length and the
-    installer would be rejected forever.  The client must ask for identity and
-    then accept the plain body.
+    The identity request header is a preference that avoids unnecessary
+    transport compression.  A server honouring it returns the plain body and the
+    installer is saved intact; correctness against a server that ignores the
+    preference and gzips anyway is covered by
+    ``test_complete_streamed_installer_is_ready_and_reused[gzip]`` (design
+    revision 39: raw transfer length is checked via ``num_bytes_downloaded``).
     """
     _pin_platform(monkeypatch, "windows", config_dir=tmp_path)
     payload = b"MZ" + b"\x00" * 8191
@@ -870,7 +877,88 @@ def test_download_clears_a_same_named_directory_before_replacing(
     installer = flow_module._download_package("http://m/test.exe", tmp_path)
 
     assert installer == blocked and blocked.is_file() and blocked.read_bytes() == payload
-    assert not (tmp_path / "test.exe.part").exists()
+    assert not list(tmp_path.glob("*.part"))
+
+
+def test_failed_replace_preserves_an_existing_installer(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """B4: a generic replace failure must never delete the target another instance published."""
+    _pin_platform(monkeypatch, "windows", config_dir=tmp_path)
+    payload = b"MZ" + b"x" * 2048
+    target = tmp_path / "test.exe"
+    target.write_bytes(payload)
+    _fake_download(monkeypatch, b"MZ" + b"y" * 2048)
+
+    def _locked_replace(self: Path, destination: Path) -> None:
+        raise PermissionError("target is locked")
+
+    monkeypatch.setattr(Path, "replace", _locked_replace)
+
+    assert flow_module._download_package("http://m/test.exe", tmp_path) is None
+    assert target.read_bytes() == payload, "a failed replace must not touch the existing installer"
+    assert not list(tmp_path.glob("*.part")), "only the failing download's own partial is removed"
+
+
+def test_replace_partial_missing_source_preserves_the_target(tmp_path: Path) -> None:
+    """B4: a vanished source partial (another instance won the rename) must not delete target."""
+    payload = b"MZ" + b"x" * 2048
+    target = tmp_path / "test.exe"
+    target.write_bytes(payload)
+
+    with pytest.raises(FileNotFoundError):
+        flow_module._replace_partial(tmp_path / "test.exe.other.part", target)
+
+    assert target.read_bytes() == payload
+
+
+def test_concurrent_downloads_never_delete_the_published_installer(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    """B4: interleaved same-version downloads use private partials and keep B valid."""
+    _pin_platform(monkeypatch, "windows", config_dir=tmp_path)
+    payload = b"MZ" + b"\x04" * 8190
+    _fake_download(monkeypatch, payload)
+    a_ready = threading.Event()
+    b_finished = threading.Event()
+    original_replace = flow_module._replace_partial
+
+    def gated_replace(partial: Path, target: Path) -> None:
+        if threading.current_thread().name == "download-A":
+            a_ready.set()
+            assert b_finished.wait(5), "B must finish while A is paused before its replace"
+        original_replace(partial, target)
+
+    monkeypatch.setattr(flow_module, "_replace_partial", gated_replace)
+    update = AppUpdate(version=NEWER, download_url="http://m/fixed.exe")
+    directory = _package_dir(tmp_path)
+    results: dict[str, Path | None] = {}
+
+    def run_a() -> None:
+        results["A"] = flow_module._download_package(update.download_url, directory)
+
+    def run_b() -> None:
+        path = flow_module._download_package(update.download_url, directory)
+        results["B"] = path
+        if path is not None:
+            flow_module._write_package_meta(tmp_path, update, path)
+        b_finished.set()
+
+    thread_a = threading.Thread(target=run_a, name="download-A")
+    thread_a.start()
+    assert a_ready.wait(5)
+    thread_b = threading.Thread(target=run_b, name="download-B")
+    thread_b.start()
+    thread_a.join(5)
+    thread_b.join(5)
+    assert not thread_a.is_alive() and not thread_b.is_alive()
+
+    installer = directory / "fixed.exe"
+    assert results["B"] == installer and results["A"] == installer
+    assert installer.exists() and installer.read_bytes() == payload, "B's published installer survives A"
+    meta = json.loads((installer.parent / "package.json").read_text(encoding="utf-8"))
+    assert meta["package"] == installer.name and meta["size"] == len(payload) == 8192
+    assert flow_module._find_ready_package(tmp_path, update) == installer, "the next start reuses the valid cache"
+    assert not list(directory.glob("*.part")), "each task removes only its own temporary file"
 
 
 def test_download_rejects_a_body_shorter_than_content_length(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:

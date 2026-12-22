@@ -327,3 +327,14 @@
 >   >1 KiB 截短缓存、无 `size` 旧元数据、跨平台下载/缓存拒绝与纠正 URL 重下全部保持。
 > - **门禁实测**：auto_update + mock + logging_coverage **208 passed, 2 skipped**；
 >   ruff check / format、ty 三平台全绿。
+>
+> 2026-12-22 补记（design 修订四十，PR #195 第三轮评审 B4 修复）：
+> - **B4 矩阵项**：`test_concurrent_downloads_never_delete_the_published_installer`
+>   （双线程事件交错：A 停在替换前 → B 下载、替换并写元数据 → A 恢复；断言安装包存在、
+>   内容一致、`size=8192`、下次复用且无 `.part` 残留）；
+>   `test_failed_replace_preserves_an_existing_installer`（`PermissionError` 时原目标
+>   内容不变、仅清本任务临时文件）；`test_replace_partial_missing_source_preserves_the_target`
+>   （源 `.part` 消失时目标保留）；N5 同名目录用例保留并断言无 `.part`。
+> - **回归矩阵**：B1/B2/B3、N1–N8 全部既有用例保持。
+> - **门禁实测**：auto_update + mock + logging_coverage **211 passed, 2 skipped**；
+>   ruff check / format、ty 三平台全绿。

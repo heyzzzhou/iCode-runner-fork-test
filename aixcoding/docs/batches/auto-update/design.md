@@ -1061,6 +1061,31 @@
 > self-review / plan 同步。零上游文件、R2 清单未变、零登记号、零新增豁免；按
 > DEVELOPMENT §4.1 不触发重签，头部签认字段保持责任人 2026-11-12 本人落盘值。
 
+> 2026-12-22（四十）**PR #195 第三轮评审 B4 修复：下载私有临时文件与替换失败不误删已发布安装包**：
+>
+> ① **B4（confirm blocker）**：修订三十八为 N5 新增的 `_replace_partial` 捕获所有
+> `OSError` 并无条件删除正式目标（非目录分支 `_unlink_quietly(target)`）。两个同版本
+> 实例共用 `name.part`：A 写完临时文件停在 `replace` 前，B 完成下载并替换发布
+> `fixed.exe` 与 `package.json`；A 恢复时源 `.part` 已被 B 移走 → `FileNotFoundError`
+> 进入清理分支删除 B 的正式安装包，B 确认后交给助手的是失效路径，用户退出后安装失败。
+> **修复**：① `_download_package` 经 `_create_partial`（`tempfile.mkstemp(prefix=...,
+> suffix=".part", dir=...)`）为每次下载分配同目录私有临时文件，失败只清理本任务
+> 的 `.part`；② `_replace_partial` 仅在源 `.part` 仍存在且目标确认为同名目录时才清理
+> 该目录并重试重命名（保留 N5 同名目录恢复），其余 `OSError`（源消失、目标被锁等）
+> 直接上抛，绝不删除既有正式目标；`_unlink_quietly` 接受 `Path | None`。
+>
+> ② **测试**：新增 `test_concurrent_downloads_never_delete_the_published_installer`
+> （线程事件强制 A 停在替换前、B 完成下载+元数据后 A 恢复；断言 B 的安装包存在、内容
+> 一致、`size=8192`、下次 `_find_ready_package` 复用且无 `.part` 残留）、
+> `test_failed_replace_preserves_an_existing_installer`（普通文件目标替换抛
+> `PermissionError` 时目标内容保持、只清本任务 `.part`）、
+> `test_replace_partial_missing_source_preserves_the_target`（源 `.part` 消失时保留目标）；
+> N5 同名目录用例改为断言无 `*.part` 残留。
+>
+> ③ **文档与门禁**：requirements / test-plan / manual-testing / verification /
+> self-review / plan 同步。零上游文件、R2 清单未变、零登记号、零新增豁免；按
+> DEVELOPMENT §4.1 不触发重签，头部签认字段保持责任人 2026-11-12 本人落盘值。
+
 ## 0. 前置事实
 
 1. **上游检查与本批并存**：上游 `app/update_check.py`（每日一次查 PyPI→GitHub，欢迎页

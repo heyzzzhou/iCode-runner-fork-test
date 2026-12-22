@@ -1297,3 +1297,32 @@ self-review / plan 与 design 修订三十九同步。
 
 **未验证**：生产/真实网关是否压缩及真实网络下载未实跑（以 `MockTransport` +
 `ByteStream` 本地流式响应覆盖 identity 与 gzip 两种编码）；完整定制套件本轮未重跑。
+
+### 2026-12-22 PR #195 第三轮评审 B4 修复（design 修订四十）
+
+**范围**：`flow.py` 下载改为 `tempfile.mkstemp` 同目录私有 `.part`（`_create_partial`），
+`_unlink_quietly` 支持 `Path | None`；`_replace_partial` 仅在源 `.part` 仍存在且目标为
+同名目录（非符号链接）时清理重试，其余替换异常上抛并保留既有目标。测试新增
+`test_concurrent_downloads_never_delete_the_published_installer`（线程事件交错）、
+`test_failed_replace_preserves_an_existing_installer`（`PermissionError`）、
+`test_replace_partial_missing_source_preserves_the_target`；N5 同名目录用例断言无
+`*.part` 残留。docs/requirements/test-plan/manual-testing/self-review/plan 与 design
+修订四十同步。
+
+**命令与结果（R8）**：
+
+- `uv run pytest aixcoding/tests/auto_update aixcoding/tests/mock/test_update_server.py aixcoding/tests/logging_coverage -q -n0`
+  → **211 passed, 2 skipped**
+- `uv run ruff check src/chrys/app/aixcoding/update/flow.py aixcoding/tests/auto_update/test_flow.py`
+  → All checks passed!
+- `uv run ruff format --check`（同上 2 文件）→ 2 files already formatted
+- `uv run ty check --error-on-warning --python-platform {darwin,linux,win32} src/chrys`
+  → 三平台均 All checks passed!
+- `uv run python aixcoding/tools/check_docs.py --closure` → check_docs: OK
+- `uv run python aixcoding/tools/gen_customizations.py --strict` → check OK（164 / 251 / 29 / 27 / 0）
+- `uv run python aixcoding/tools/check_r2_diff.py --base HEAD` → OK（upstream_changed=0）
+- `uv run python aixcoding/tools/check_r3_markers.py --base HEAD` → OK（marker_checked=0, exempt=3）
+- `git diff --check` → 通过
+
+**未验证**：真实多实例并发发生于生产环境的概率未测（以线程事件确定交错复现 B4）；
+生产网关/真实安装器端到端未实跑；完整定制套件本轮未重跑。

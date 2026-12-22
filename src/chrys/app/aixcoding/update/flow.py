@@ -28,6 +28,7 @@ import json
 import logging
 import os
 import shutil
+import tempfile
 import threading
 import time
 from dataclasses import replace
@@ -519,7 +520,9 @@ def _drop_cached_package(directory: Path, package_name: str) -> None:
     shutil.rmtree(directory / _LEGACY_UNPACKED_DIR_NAME, ignore_errors=True)
 
 
-def _unlink_quietly(path: Path) -> None:
+def _unlink_quietly(path: Path | None) -> None:
+    if path is None:
+        return
     with contextlib.suppress(OSError):
         path.unlink(missing_ok=True)
 
@@ -601,9 +604,12 @@ def _download_package(url: str, directory: Path) -> Path | None:
 
     Runs on a daemon thread (upstream's ``_fetch_in_background`` pattern —
     a hanging connection cannot be cancelled, so the thread is simply left
-    behind at exit).  The body lands in a ``.part`` sibling and is renamed
-    only on completion, so a killed download never leaves a usable package.
-    A completed file must pass ``_package_problem`` (this platform's installer
+    behind at exit).  The body lands in a PRIVATE per-download ``.part``
+    sibling (``tempfile.mkstemp``) and is renamed only on completion, so a
+    killed download never leaves a usable package and concurrent instances
+    never share or rename each other's temporary file; a failing task removes
+    only its own ``.part`` and never an existing published target (peer review
+    B4).  A completed file must pass ``_package_problem`` (this platform's installer
     suffix, size, container magic), otherwise nothing is handed on.  A partial
     response (HTTP 206 / ``Content-Range``, peer review B1) or a body shorter
     than its declared ``Content-Length`` is refused and its temporary file
@@ -623,9 +629,10 @@ def _download_package(url: str, directory: Path) -> Path | None:
     """
     name = _safe_url_basename(url)
     target = directory / name
-    partial = directory / f"{name}.part"
+    partial: Path | None = None
     try:
         directory.mkdir(parents=True, exist_ok=True)
+        partial = _create_partial(directory, name)
         timeout = httpx.Timeout(
             _DOWNLOAD_CONNECT_TIMEOUT,
             read=_DOWNLOAD_READ_TIMEOUT,
@@ -689,22 +696,40 @@ def _download_package(url: str, directory: Path) -> Path | None:
         return None
 
 
-def _replace_partial(partial: Path, target: Path) -> None:
-    """Move a finished ``.part`` onto ``target``, clearing a same-name blocker first.
+def _create_partial(directory: Path, name: str) -> Path:
+    """Reserve a download-private temporary sibling in the target directory.
 
-    A stale same-name directory at the destination makes ``Path.replace`` raise
-    ``IsADirectoryError`` on every start, while ``_drop_cached_package`` cannot
-    unlink a directory (its ``OSError`` is swallowed) — that would loop on
-    "download failed" forever (peer review N5).  Clear that blocker once and
-    retry the rename; an existing regular file is replaced atomically as usual.
+    Every download gets its own ``.part`` file (peer review B4): concurrent
+    instances fetching the same version/name must never share, overwrite or
+    rename each other's temporary file, and a failing task only removes its own.
+    """
+    fd, partial_name = tempfile.mkstemp(prefix=f"{name}.", suffix=".part", dir=directory)
+    os.close(fd)
+    return Path(partial_name)
+
+
+def _replace_partial(partial: Path, target: Path) -> None:
+    """Move a finished per-download ``.part`` onto ``target``.
+
+    Only a verified same-name directory blocking the destination is cleared and
+    the rename retried (peer review N5).  A same-name directory blocker includes
+    the legacy ``unpacked/`` residue directory when a URL basename happens to be
+    ``unpacked`` (``_drop_cached_package`` already removes that residue
+    unconditionally, so clearing it is harmless).  Every other failure —
+    including the source ``.part`` already vanishing (another instance completed
+    first) or a locked/unwritable target — propagates without touching the
+    existing ``target``: another instance may have just published a valid
+    installer there (peer review B4).  The caller cleans up only its own
+    ``.part``.
     """
     try:
         partial.replace(target)
     except OSError:
-        if target.is_dir() and not target.is_symlink():
-            shutil.rmtree(target, ignore_errors=True)
-        else:
-            _unlink_quietly(target)
+        if not partial.exists():
+            raise
+        if not (target.is_dir() and not target.is_symlink()):
+            raise
+        shutil.rmtree(target, ignore_errors=True)
         partial.replace(target)
 
 

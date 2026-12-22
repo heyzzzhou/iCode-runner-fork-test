@@ -217,6 +217,12 @@ finding-B 在 Windows wrapper 锚定安装脚本 `throw` 约定、finding-D
       `MockTransport`，identity/gzip 参数化，验证就绪、内容一致、`size=8192`、二次复用）；
       N1 用例改用 `ByteStream`。门禁：auto_update + mock + logging_coverage 208 passed /
       2 skipped；ruff/format、ty 三平台全绿；零上游、R2 清单未变、零登记号、零新增豁免、不重签。
+- [x] **PR #195 第三轮评审 B4 修复（design 修订四十，2026-12-22）**：下载改用
+      `tempfile.mkstemp` 同目录私有 `.part`，失败只清本任务临时文件；`_replace_partial`
+      仅在同名目录阻塞时清理并重试，其余替换失败保留既有目标并上抛。补并发交错、一般
+      替换失败、源临时文件消失三类用例；N5 同名目录保留。门禁：auto_update + mock +
+      logging_coverage 211 passed / 2 skipped；ruff/format、ty 三平台全绿；零上游、
+      R2 清单未变、零登记号、零新增豁免、不重签。
 
 ## 挂起与备忘
 

@@ -482,9 +482,8 @@ AI 的自查结论不是签认；签认前 block 条目必须全数闭环。
 >
 > 2026-12-22（修订三十八）PR #195 独立复审 N1/N2 及 N3–N8 处置补记（记录档追加，R10
 > 不触发重签）：
-> - **评审 AI 标识**：本轮复审为独立同行评审 AI 执行（PR #195 复审意见未注明模型名；
->   评审 AI 标识以 PR 记录为准/待责任人补充；开发 AI：CodeBuddy。头部
->   Deepseek-V4-Pro 为 2026-11-12 首轮双 AI 自审的评审 AI，不变）。
+> - **评审 AI 标识**：评审 AI：CodeBuddy / GLM5.3；开发 AI：Deepseek-V4.1-Flash。
+>   头部 Deepseek-V4-Pro 为 2026-11-12 首轮双 AI 自审的评审 AI，不变。
 > - **N1（blocker）**：下载固定 `Accept-Encoding: identity`，避免 httpx 解码后字节与
 >   编码态 `Content-Length` 比较在 gzip 协商下永久误拒；新增 `httpx.MockTransport`
 >   gzip 协商用例；澄清 `Content-Length` 防护边界。
@@ -506,8 +505,28 @@ AI 的自查结论不是签认；签认前 block 条目必须全数闭环。
 > - **测试**：新增 `test_complete_streamed_installer_is_ready_and_reused`
 >   （`httpx.ByteStream` + `MockTransport`，identity/gzip 参数化，覆盖首次就绪/内容一致/
 >   `size=8192`/二次复用不再请求）；N1 协商用例改用 `ByteStream`，与真实 HTTPX 计数语义一致。
-> - **评审 AI 标识**：本轮为第二轮独立同行评审（评审意见未注明模型名，标识以 PR 记录/
->   责任人补充为准）；开发 AI：CodeBuddy；头部 Deepseek-V4-Pro 为 2026-11-12 首轮双 AI
->   自审的评审 AI，不变。
+> - **评审 AI 标识**：评审 AI：CodeBuddy / GLM5.3；开发 AI：Deepseek-V4.1-Flash；
+>   头部 Deepseek-V4-Pro 为 2026-11-12 首轮双 AI 自审的评审 AI，不变。
 > - **门禁**：auto_update + mock + logging_coverage **208 passed, 2 skipped**；ruff/
 >   format、ty 三平台全绿；零上游文件、R2 清单未变、零登记号、零新增豁免、不重签。
+>
+> 2026-12-22（修订四十）PR #195 第三轮评审 B4 修复补记（记录档追加，R10 不触发重签）：
+> - **B4（confirm blocker）**：修订三十八 `_replace_partial` 对一般 `OSError` 分支
+>   无条件 `_unlink_quietly(target)`；两实例共享 `name.part` 时 A 的源文件被 B 替换
+>   后消失，A 恢复替换失败会删除 B 已发布的正式安装包，B 确认后路径失效。修复：
+>   每次下载用 `tempfile.mkstemp` 私有 `.part`（失败仅清本任务）；`_replace_partial`
+>   仅在同名目录阻塞且源仍存在时清理重试，其余异常上抛并保留既有目标。
+> - **测试**：新增并发交错（线程事件）、一般替换失败（`PermissionError` 保留目标）、
+>   源临时文件消失保留目标 3 个用例；N5 同名目录用例保留。
+> - **评审 AI 标识**：评审 AI：CodeBuddy / GLM5.3；开发 AI：Deepseek-V4.1-Flash；
+>   头部 Deepseek-V4-Pro 为 2026-11-12 首轮双 AI 自审的评审 AI，不变。
+> - **门禁**：auto_update + mock + logging_coverage **211 passed, 2 skipped**；ruff/
+>   format、ty 三平台全绿；零上游文件、R2 清单未变、零登记号、零新增豁免、不重签。
+>
+> 2026-12-22（评审四，Approve，基线 `ee679c75`）补记：第四轮独立复审确认 N1/N2/
+> N3/N4/N5/N6/N7/B3 全部闭环，结论 Approve；提出 5 项不阻塞 nit。处置：nit 1–4 已
+> 在本工作区同步——`manual-testing.md` 修订 38 补勘误指向修订 39 真正修复、N1 用例
+> docstring 改三十九口径、`_fake_download` docstring 注明仅模拟 identity 且
+> `num_bytes_downloaded` 恒等解码长度、`_replace_partial` docstring 补 URL basename
+> 为 `unpacked` 时的旧版残留目录说明；nit 5 已按责任人提供的标识填实——评审 AI：
+> CodeBuddy / GLM5.3；开发 AI：Deepseek-V4.1-Flash。
