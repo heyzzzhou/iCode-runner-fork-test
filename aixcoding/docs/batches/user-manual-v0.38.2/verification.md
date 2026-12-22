@@ -100,6 +100,14 @@ check_links.py（6 个改动文件 + 桌面定稿）结论: PASS
 tests/foundation/test_documentation.py  11 passed
 ```
 
+## 2026-12-22 第五轮增量复审处置后复验（Codex：P2-1 架构核对放各平台小节、P2-2 引言/验收对齐 5 行）
+
+```
+$ python check_links.py <getting-started zh/en>          结论: PASS（各平台核对方法与构建信息链接在位）
+$ uv run python aixcoding/tools/check_docs.py --closure  check_docs: OK
+（桌面定稿重出：安装章表格 5 行平台条目、各平台小节含核对方法、引言"选择适合系统和处理器架构的安装包"；Codex 独立验证：closure OK / strict 0 error / test_documentation 11 passed / 两页首表各 5 行数据）
+```
+
 ## 2026-12-22 第四轮增量复审处置后复验（Codex Request changes：P1/P2/界面差异）
 
 ```

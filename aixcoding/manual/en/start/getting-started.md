@@ -6,7 +6,7 @@ Enter `/workspace new <name>` to create a workspace for related folders and conv
 
 ## 1. Install AIxCoding-CLI
 
-The CLI ships six installers. Before installing, download the matching one for your operating system from the download page `http://aicoding.s.bocsys.cn/#/homeDown/index`:
+The CLI ships installers for the platforms below. Before installing, download the package that matches your system and processor architecture from the download page `http://aicoding.s.bocsys.cn/#/homeDown/index`:
 
 | Platform |
 |---|
@@ -16,9 +16,9 @@ The CLI ships six installers. Before installing, download the matching one for y
 | macOS (Apple silicon) |
 | macOS (Intel) |
 
-The download page matches the package to your system automatically; to verify manually, run `uname -m` in a terminal — pick the x64 build when it shows `x86_64` and the ARM64 build when it shows `aarch64`.
-
 ### Kylin OS / UnionTech OS
+
+To confirm the processor architecture when downloading, run `uname -m` in a terminal: pick the x64 build when it shows `x86_64` and the ARM64 build when it shows `aarch64`.
 
 1. Double-click the downloaded `.deb` package to open the installer.
 2. When the installer says that authentication is required to install the package, select your user, enter your password, and click Authorize.
@@ -26,12 +26,16 @@ The download page matches the package to your system automatically; to verify ma
 
 ### Windows
 
+To confirm the processor type, open Settings → System → About → System type and pick the x64 or ARM64 package accordingly.
+
 1. Double-click the downloaded installer and run it. If the system blocks installation or cannot verify the publisher, stop: check the package signature, or compare its SHA256 digest with one obtained independently from a trusted release channel (see [Build information](../guides/daily-use/build-info.md)); if you cannot verify the source or the installer is still blocked, contact support.
 2. The setup wizard is in English. Follow the prompts and click **Install** to start.
 3. If the wizard offers these options, on the final page you can select Run AIxCoding and Create a desktop shortcut; click Finish to close the installer.
 4. Open a new terminal.
 
 ### macOS
+
+To confirm the chip type, open About This Mac from the Apple menu and pick the package for Apple silicon or Intel.
 
 1. Double-click the downloaded `.pkg` package to open the Install AIxCoding-CLI wizard, which walks through the Introduction, Destination Select and Installation Type pages.
 2. If macOS says the package cannot be verified, stop: check the package signature or its SHA256 digest (see [Build information](../guides/daily-use/build-info.md)); if you cannot verify the source or the installer is still blocked, contact support.

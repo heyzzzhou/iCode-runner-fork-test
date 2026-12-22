@@ -19,10 +19,10 @@
 ## 目标与非目标
 
 - 目标：
-  - 安装章恢复 2026-12-08 责任人认可的写法结构（下载页 + 安装包表格 + 三平台图形化步骤），仅修正与实际发布的出入：包名 `AIxCoding-cli-<平台>-v<版本号>.deb/.exe/.pkg`（表格 4 行拆 6 行）、版本保持 `<版本号>` 占位符、下载页新址；
+  - 安装章恢复 2026-12-08 责任人认可的写法结构（下载页 + 安装包表格 + 三平台图形化步骤），仅修正与实际发布的出入：包名 `AIxCoding-cli-<平台>-v<版本号>.deb/.exe/.pkg`（表格 4 行拆 6 行后按责任人 2026-12-22 裁决合并 Windows 行、仅列平台共 5 行）、版本保持 `<版本号>` 占位符、下载页新址；
   - 启动章话术简化：删除 Git 建议段；改为"打开终端（Windows 的 PowerShell）输入 `aixcoding-cli` 启动 → 进入指定工作目录（`cd <working-directory>`）→ 再输入启动命令"；删除两段耗时显示说明；
   - 构建信息章：校验示例更新为 0.38.2 新包名（`AIxCoding-cli-windows-x64-v0.38.2.exe` / `AIxCoding-cli-linux-x64-v0.38.2.deb`），占位符段按三平台拆分，悬空引用"README 安装表"改为指向安装章小节锚；
-  - `reference/settings.md`（zh/en）：`session.title.auto` 默认值 `true` → `false`；
+  - `reference/settings.md`（zh/en）：`session.title.auto` 默认值 `true` → `false`（**发布线目标**——合并基线代码 default=True，本 PR 保持 `true`，`false` 由发布链 1217cd99 随发布线合回时交付）；
   - 版本号 0.38.1 → 0.38.2：构建信息章示例、分支名（`docs/user-manual-v0.38.1` → `docs/user-manual-v0.38.2`）、桌面定稿（封面 v0.38.2、修订历史行）；
   - 手册门禁全绿（链接、锚点、audit）。
 - 非目标：

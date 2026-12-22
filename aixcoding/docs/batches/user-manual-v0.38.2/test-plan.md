@@ -16,7 +16,7 @@
 
 | 验收标准 | 验证手段 | 证据落点 |
 |---|---|---|
-| 安装章表格 6 行仅列平台（旧包名清零由发布清单管理）、下载页新址 | grep 断言（旧包名/homepage 旧址清零、平台名与架构提示在位） | verification.md |
+| 安装章表格 5 行平台条目（旧包名清零由发布清单管理）、下载页新址、各平台核对方法（uname -m/系统类型/关于本机） | grep 断言（旧包名/homepage 旧址清零、平台名与核对方法在位） | verification.md |
 | 启动章三步话术、无 Git 建议段、无耗时说明 | grep 断言 | verification.md |
 | 构建信息章 0.38.2 新包名、无悬空引用 | grep 断言 + check_links PASS | verification.md |
 | settings.md `session.title.auto` 本 PR 保持 `true`（`false` 随发布线交付） | grep 断言 | verification.md |
