@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import gzip
 import json
 import logging
 import time
@@ -23,6 +24,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
+import httpx
 import pytest
 from aixcoding.mock.update import server as update_server
 
@@ -77,9 +79,9 @@ def _pin_platform(
 
 
 @pytest.fixture(autouse=True)
-def _default_platform(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Default to Linux; platform-specific tests override ``os_name`` with ``_pin_platform``."""
-    _pin_platform(monkeypatch, "linux")
+def _default_platform(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """Default to Linux under a per-test temp dir; platform tests override ``_pin_platform``."""
+    _pin_platform(monkeypatch, "linux", config_dir=tmp_path)
 
 
 def _ungate(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -88,7 +90,6 @@ def _ungate(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("CI", raising=False)
     monkeypatch.setattr(flow_module, "running_under_textual_web_driver", lambda: False)
     monkeypatch.setattr(flow_module, "detect_install_flavor", lambda: flow_module.InstallFlavor.PIP)
-    _pin_platform(monkeypatch, "linux")
 
 
 def _package_dir(tmp_path: Path, version: str = NEW_VERSION) -> Path:
@@ -523,11 +524,28 @@ def test_reuse_refuses_a_metadata_path_outside_the_version_dir(board: Any) -> No
     assert outside.exists(), "the metadata never points outside its directory"
 
 
-def test_the_mock_installer_passes_the_client_check(tmp_path: Path) -> None:
-    """Cross-module pin: the mock's default installer must satisfy THIS client's checks."""
-    package = tmp_path / "release-installers-linux-v999.0.0.deb"
+@pytest.mark.parametrize(
+    ("os_name", "filename", "magic"),
+    (
+        ("linux", "release-installers-linux-v999.0.0.deb", b"!<arch>\n"),
+        ("linux", "release-installers-linux-v999.0.0.rpm", b"\xed\xab\xee\xdb"),
+        ("macos", "release-installers-darwin-v999.0.0.pkg", b"xar!"),
+        ("windows", "release-installers-win32-v999.0.0.exe", b"MZ"),
+        ("windows", "release-installers-win32-v999.0.0.msi", b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"),
+    ),
+)
+def test_the_mock_installer_passes_the_client_check(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    os_name: str,
+    filename: str,
+    magic: bytes,
+) -> None:
+    """Cross-module pin: the mock serves every supported platform installer shape."""
+    _pin_platform(monkeypatch, os_name, config_dir=tmp_path)
+    package = tmp_path / filename
     payload = update_server._fake_installer_bytes(package.name)
-    assert payload is not None
+    assert payload is not None and payload.startswith(magic)
     package.write_bytes(payload)
 
     assert flow_module._package_problem(package) is None, "mock contract and client validation must agree"
@@ -641,13 +659,14 @@ def _fake_download(
     class _Response:
         def __init__(self) -> None:
             self.status_code = status_code
-            self.headers = headers or {}
+            self.headers = httpx.Headers(headers or {})
+            self.num_bytes_downloaded = 0
 
         def raise_for_status(self) -> None:
             pass
 
-        @staticmethod
-        def iter_bytes() -> Any:
+        def iter_bytes(self) -> Any:
+            self.num_bytes_downloaded = len(payload)
             yield payload
 
     class _Stream:
@@ -687,19 +706,171 @@ def test_download_discards_a_package_that_fails_validation(monkeypatch: pytest.M
     assert not (tmp_path / "AIxCoding-999.0.0.deb").exists(), "the rejected file is deleted, not installed"
 
 
-def test_download_rejects_a_partial_response(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+@pytest.mark.parametrize(
+    ("status_code", "headers"),
+    (
+        (206, {"Content-Range": "bytes 0-2047/8192"}),
+        (200, {"content-range": "bytes 0-2047/8192"}),  # lowercase header must be caught too (N6)
+    ),
+)
+def test_download_rejects_a_partial_response(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    status_code: int,
+    headers: dict[str, str],
+) -> None:
     """B1: HTTP 206 / Content-Range is a fragment, never a complete installer."""
     _pin_platform(monkeypatch, "windows", config_dir=tmp_path)
     _fake_download(
         monkeypatch,
         b"MZ" + b"x" * 2048,
-        status_code=206,
-        headers={"Content-Range": "bytes 0-2047/8192"},
+        status_code=status_code,
+        headers=headers,
     )
 
     assert flow_module._download_package("http://m/test.exe", tmp_path) is None
     assert not (tmp_path / "test.exe").exists(), "the partial response is not saved as a package"
     assert not list(tmp_path.glob("*.part")), "no temporary file survives the rejection"
+
+
+def test_download_requests_identity_and_accepts_a_gzip_negotiated_installer(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    """N1: Content-Length is the encoded length — never negotiate gzip for the installer.
+
+    A real httpx client with a MockTransport that honours Accept-Encoding: when
+    the request offers gzip the server gzips and ``iter_bytes()`` decodes it,
+    so the decoded byte count would not match the encoded Content-Length and the
+    installer would be rejected forever.  The client must ask for identity and
+    then accept the plain body.
+    """
+    _pin_platform(monkeypatch, "windows", config_dir=tmp_path)
+    payload = b"MZ" + b"\x00" * 8191
+    compressed = gzip.compress(payload)
+    seen_accept_encoding: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        accept = request.headers.get("accept-encoding", "")
+        seen_accept_encoding.append(accept)
+        if "gzip" in accept.lower():
+            return httpx.Response(
+                200,
+                headers={"Content-Encoding": "gzip", "Content-Length": str(len(compressed))},
+                stream=httpx.ByteStream(compressed),
+            )
+        return httpx.Response(
+            200,
+            headers={"Content-Length": str(len(payload))},
+            stream=httpx.ByteStream(payload),
+        )
+
+    real_client = httpx.Client
+
+    def _client_factory(**kwargs: Any) -> httpx.Client:
+        kwargs["transport"] = httpx.MockTransport(handler)
+        return real_client(**kwargs)
+
+    monkeypatch.setattr(flow_module.httpx, "Client", _client_factory)
+
+    installer = flow_module._download_package("http://m/test.exe", tmp_path)
+
+    assert seen_accept_encoding == ["identity"], "the installer download must not negotiate gzip"
+    assert installer == tmp_path / "test.exe" and installer.read_bytes() == payload
+
+
+@pytest.mark.parametrize("encoding", ["identity", "gzip"])
+async def test_complete_streamed_installer_is_ready_and_reused(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    encoding: str,
+) -> None:
+    """B3: a complete gzip response (HTTPX decodes it) still reaches ready and cache reuse.
+
+    The server/gateway may compress the response even though identity was asked
+    for; the transport length must be checked against raw transferred bytes
+    (``num_bytes_downloaded``) while the file and metadata ``size`` record the
+    decoded installer bytes.  Both encoded and plain 200 must behave the same.
+    """
+    _ungate(monkeypatch)
+    _pin_platform(monkeypatch, "windows", config_dir=tmp_path)
+    payload = b"MZ" + b"\x00" * 8190  # 8192 decoded bytes
+    body = gzip.compress(payload) if encoding == "gzip" else payload
+    headers = {"Content-Length": str(len(body))}
+    if encoding == "gzip":
+        headers["Content-Encoding"] = "gzip"
+    requests: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        return httpx.Response(200, headers=headers, stream=httpx.ByteStream(body))
+
+    real_client = httpx.Client
+
+    def _client_factory(**kwargs: Any) -> httpx.Client:
+        kwargs["transport"] = httpx.MockTransport(handler)
+        return real_client(**kwargs)
+
+    monkeypatch.setattr(flow_module.httpx, "Client", _client_factory)
+
+    async def _fetch() -> CheckResult:
+        return CheckResult(
+            CheckOutcome.CANDIDATE,
+            AppUpdate(version=NEWER, download_url="http://m/AIxCoding-999.0.0.exe"),
+        )
+
+    async def _confirm(app: Any, update: AppUpdate) -> str:
+        return CONFIRM
+
+    ready_updates: list[AppUpdate] = []
+
+    async def _ready(app: Any, update: AppUpdate) -> str:
+        ready_updates.append(update)
+        return CONFIRM
+
+    updates: list[dict[str, Any]] = []
+
+    def _start(config_dir: Any, exit_app: Any, **kwargs: Any) -> bool:
+        updates.append(kwargs)
+        return True
+
+    monkeypatch.setattr(flow_module, "_fetch_in_background", _fetch)
+    monkeypatch.setattr(flow_module, "_ask_confirm", _confirm)
+    monkeypatch.setattr(flow_module, "_ask_ready", _ready)
+    monkeypatch.setattr(flow_module, "start_update_and_exit", _start)
+
+    await flow_module._flow(_FakeApp(), _FakeScreen())
+
+    assert len(requests) == 1 and requests[0].headers["accept-encoding"] == "identity"
+    assert len(ready_updates) == 1, "a complete encoded/plain response reaches the ready dialog once"
+    installer = _package_dir(tmp_path) / "AIxCoding-999.0.0.exe"
+    assert installer.read_bytes() == payload, "the decoded installer bytes are saved intact"
+    meta = json.loads((installer.parent / "package.json").read_text(encoding="utf-8"))
+    assert meta["package"] == installer.name and meta["size"] == len(payload) == 8192
+    assert updates and updates[0]["package_path"] == installer
+
+    await flow_module._flow(_FakeApp(), _FakeScreen())
+
+    assert len(requests) == 1, "same-version installer is reused without another download"
+    assert len(ready_updates) == 2 and len(updates) == 2
+
+
+def test_download_clears_a_same_named_directory_before_replacing(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    """N5: a stale same-name directory must not make every retry fail forever."""
+    _pin_platform(monkeypatch, "windows", config_dir=tmp_path)
+    blocked = tmp_path / "test.exe"
+    blocked.mkdir()
+    (blocked / "stale").write_text("x", encoding="utf-8")
+    payload = b"MZ" + b"x" * 2048
+    _fake_download(monkeypatch, payload)
+
+    installer = flow_module._download_package("http://m/test.exe", tmp_path)
+
+    assert installer == blocked and blocked.is_file() and blocked.read_bytes() == payload
+    assert not (tmp_path / "test.exe.part").exists()
 
 
 def test_download_rejects_a_body_shorter_than_content_length(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:

@@ -70,7 +70,8 @@ win32→windows），`version`、下载地址与 `forceUpgrade` 可配置，任�
 
 `/mock-attachments/<name>` 提供的假包：默认 URL 直接指向平台的安装程序
 `release-installers-<platform>-v<version>.exe/.pkg/.deb`（字节带各自 magic
-`MZ` / `xar!` / ar 头），客户端下载校验后直接交给系统启动，不再经过 zip 解压；
+`MZ` / `xar!` / ar 头；附件路由同时支持 `.msi` OLE 头与 `.rpm` magic 用于跨平台正反演练），
+客户端下载校验后直接交给系统启动，不再经过 zip 解压；
 旧 `cli` 世代的 `.zip`（内含安装程序）与 `.tar.gz`（内含 `aixcoding-cli`）仍可按名请求，
 用于归档形态对比演练。
 

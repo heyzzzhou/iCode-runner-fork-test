@@ -430,8 +430,10 @@ def _fake_installer_bytes(name: str) -> bytes | None:
     """
     header = {
         ".exe": b"MZ\x90\x00",  # PE/DOS header prefix
+        ".msi": b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1",  # OLE compound file (Windows Installer)
         ".pkg": b"xar!",  # Apple flat package container
         ".deb": b"!<arch>\ndebian-binary   ",  # ar archive, dpkg
+        ".rpm": b"\xed\xab\xee\xdb",  # RPM lead magic
     }.get(Path(name).suffix.lower())
     if header is None:
         return None

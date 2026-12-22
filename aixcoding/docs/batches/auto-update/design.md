@@ -998,6 +998,69 @@
 > 同步；mock 与 runner 无需改动。零上游文件、R2 清单未变、零登记号、零新增豁免；按
 > DEVELOPMENT §4.1 不触发重签，头部签认字段保持责任人 2026-11-12 本人落盘值。
 
+> 2026-12-22（三十八）**PR #195 独立复审 N1/N2 及 N3–N8 处置**：
+>
+> ① **N1（blocker，传输编码）**：`_download_package` 统一发送
+> `Accept-Encoding: identity`。httpx `iter_bytes()` 产出**解码后**字节，而
+> `Content-Length` 是**编码后**长度（RFC 9110 §8.6）；修订三十七的逐字节比对在
+> 服务器协商 gzip 时必然误拒（`written=解码后 8192` vs `Content-Length=压缩后 47`），
+> 导致用户永久看到下载失败。安装包本身已压缩，传输层 gzip 无收益；改为显式
+> identity 并新增 `httpx.MockTransport` + `Content-Encoding: gzip` 协商用例钉住请求头
+> 与成功落盘。同时澄清 `Content-Length` 比对的防护范围：只防传输截断/缓存损坏，不防
+> 同源明文服务器自报截短长度（真实性仍由平台签名承担）。
+>
+> ② **N2（major，`.msi`/`.rpm` 启动覆盖）**：mock `_fake_installer_bytes` 补 `.msi`
+> （OLE 头）/`.rpm`（`ED AB EE DB`）；`test_runner.py` 补 `.msi` 的
+> `Start-Process -FilePath` 断言与 Linux `.rpm` 的 `xdg-open` 断言；**已知限制**：
+> `.msi` 走 Windows shell 文件关联（`msiexec`）、`.rpm` 走桌面 `xdg-open`，真实
+> 安装器启动未实机验证；关联缺失/策略拦截时落入 wrapper 启动失败三行错误提示。
+>
+> ③ **N3/N4/N8 文档勘误（R10 不改写原行，自本条生效）**：
+> - 修订三十六② 写的 `_DEFAULT_PACKAGE_SUFFIXES`、键 `win32/darwin` 被修订三十七
+>   `_PLATFORM_DEFAULT_SUFFIXES`、键 `windows/macos` 取代；修订三十六“删除
+>   `_UNPACKED_DIR_NAME`”实际是改名为 `_LEGACY_UNPACKED_DIR_NAME` 保留旧目录清理；
+> - 修订三十七②“未知平台为空集 fail closed”归因勘误：`detect_platform()` 的 else
+>   分支把非 Windows/macOS 一律映射 `linux`，真正的未知平台闸门是请求侧
+>   `client.py::_PLATFORMS`（`sys.platform`）；flow 的 `_allowed_installer_suffixes`
+>   空集仅为平台探测失败/键更动时的防御性 fail-closed。三套平台判定并存（flow 用
+>   `get_platform().os_name` 做包校验、`client.py` 用 `sys.platform` 做请求契约、
+>   `runner.py` 用 `sys.platform` 做宿主启动分支），已在 `flow.py` 常量与 helper 注释
+>   交叉说明；
+> - 修订三十七②“移除 `sys.platform` 分支与导入”仅指 `flow.py`（测试同步改为
+>   `_pin_platform`），`runner.py`/`client.py` 的 `sys.platform` 用法保留。
+>
+> ④ **N5/N6/N7**：`_replace_partial` 在 `Path.replace` 失败时先清同名目录/阻塞目标
+> 再重试（避免同名目录导致永久下载失败循环）；测试 fake `_Response.headers` 改用
+> `httpx.Headers`（大小写不敏感）并覆盖小写 `content-range`；测试 autouse 平台默认目录
+> 改为每用例 `tmp_path`（移除 `/fake-config` 盘根陷阱）。
+>
+> ⑤ **文档与门禁**：requirements / test-plan / manual-testing / verification /
+> self-review / plan 同步；mock README 同步 `.msi`/`.rpm` 假包。零上游文件、R2 清单未变、
+> 零登记号、零新增豁免；按 DEVELOPMENT §4.1 不触发重签，头部签认字段保持责任人
+> 2026-11-12 本人落盘值。
+
+> 2026-12-22（三十九）**PR #195 第二轮评审 B3 修复：传输长度核对改用原始传输字节**：
+>
+> ① **B3（confirm blocker）**：`iter_bytes()` 返回解码后内容，`Content-Length` 是编码后
+> 长度；网关/代理即使收到 `Accept-Encoding: identity` 仍可能返回 gzip 编码响应（完整
+> 200 但正文 4208 字节、解码 8192 字节），修订三十八用解码后 `written` 与声明长度比较
+> 仍会误拒并删 `.part`，持续压缩时自动更新永久失败。**修复**：流读完后用
+> `response.num_bytes_downloaded`（HTTPX 原始传输字节计数）核对 `Content-Length`；
+> 落盘内容与 `package.json::size` 仍取解码后实际写入字节（由 `_write_package_meta`
+> 记录、复用 `_cache_problem` 校验）；`Accept-Encoding: identity` 保留为减少压缩的
+> 请求偏好，不再是正确性前提。206/`Content-Range`/非法长度头/短正文/缓存截短的拒绝
+> 逻辑不变；`Content-Length` 核对仍只覆盖传输截断与缓存损坏，不代表来源完整性。
+>
+> ② **测试**：新增 `test_complete_streamed_installer_is_ready_and_reused`（参数化
+> `identity`/`gzip`），用真实 `httpx.MockTransport` + `httpx.ByteStream` 让 HTTPX
+> 负责解码与传输计数：完整 200 时首次下载弹就绪框 1 次、落盘内容与原始安装包一致、
+> 元数据 `size=8192`、请求头 `Accept-Encoding: identity`；第二次同版本复用缓存不再
+> 发起请求、再次弹就绪框。原 N1 用例改为同样使用 `ByteStream`。
+>
+> ③ **文档与门禁**：requirements / test-plan / manual-testing / verification /
+> self-review / plan 同步。零上游文件、R2 清单未变、零登记号、零新增豁免；按
+> DEVELOPMENT §4.1 不触发重签，头部签认字段保持责任人 2026-11-12 本人落盘值。
+
 ## 0. 前置事实
 
 1. **上游检查与本批并存**：上游 `app/update_check.py`（每日一次查 PyPI→GitHub，欢迎页

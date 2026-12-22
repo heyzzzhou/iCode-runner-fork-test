@@ -89,6 +89,12 @@ _LAUNCH_FAILED_NOTICE = "自动更新未能启动，请稍后重试或手动更�
 #: a Windows client must never download, cache or reuse a Linux ``.deb`` even
 #: when the manifest omits ``artifact.platform``.  Legacy archives (``.zip`` /
 #: ``.tar.gz``) and the old portable ``aixcoding-cli.exe`` are never accepted.
+#: NOTE (peer review N4): the shared platform model maps every non-Windows /
+#: non-macOS OS to ``linux``; the unknown-platform gate is the request side's
+#: ``service/aixcoding/update/client.py::_PLATFORMS`` check (``sys.platform``),
+#: and ``runner.py`` keeps ``sys.platform`` for its host launcher branch.  The
+#: empty-set branch below stays as a defensive fail-closed guard if platform
+#: detection fails or the model key changes.
 _PLATFORM_INSTALLER_SUFFIXES: dict[str, frozenset[str]] = {
     "windows": frozenset({".exe", ".msi"}),
     "macos": frozenset({".pkg"}),
@@ -403,7 +409,13 @@ def _platform_os_name() -> str:
 
 
 def _allowed_installer_suffixes() -> frozenset[str]:
-    """The installer suffixes THIS platform accepts (empty set when unknown → fail closed)."""
+    """The installer suffixes THIS platform accepts (fail closed on unknown/failed detection).
+
+    ``detect_platform()`` maps every non-Windows/macOS OS to ``linux``; the real
+    unknown-platform gate is ``client._PLATFORMS`` (peer review N4).  An empty
+    set here is a defensive guard only (platform detection raised or the key
+    changed), never a reachable normal path.
+    """
     return _PLATFORM_INSTALLER_SUFFIXES.get(_platform_os_name(), frozenset())
 
 
@@ -595,8 +607,19 @@ def _download_package(url: str, directory: Path) -> Path | None:
     suffix, size, container magic), otherwise nothing is handed on.  A partial
     response (HTTP 206 / ``Content-Range``, peer review B1) or a body shorter
     than its declared ``Content-Length`` is refused and its temporary file
-    removed as well.  ``trust_env=False`` like every aixcoding client: the
-    intranet endpoint is reached directly, untouched by local proxy variables.
+    removed as well.  The request asks for ``Accept-Encoding: identity``
+    (peer review N1): the installer is already compressed and gains nothing
+    from transport gzip.  A gateway may still compress the response anyway, so
+    the declared length is compared with ``response.num_bytes_downloaded`` —
+    the RAW transfer byte count — while the decoded bytes are what land in the
+    file and what ``package.json`` records as ``size`` (design revision 39,
+    peer review B3).  Comparing ``iter_bytes()`` (decoded) with the encoded
+    ``Content-Length`` would reject every gzipped response.  The transport
+    length check catches truncation and cache corruption only — a same-origin
+    plaintext server can always truncate and self-report the shorter length;
+    authenticity stays the platform's job.  ``trust_env=False`` like every
+    aixcoding client: the intranet endpoint is reached directly, untouched by
+    local proxy variables.
     """
     name = _safe_url_basename(url)
     target = directory / name
@@ -611,7 +634,7 @@ def _download_package(url: str, directory: Path) -> Path | None:
         )
         with (
             httpx.Client(timeout=timeout, trust_env=False, follow_redirects=True) as client,
-            client.stream("GET", url) as response,
+            client.stream("GET", url, headers={"Accept-Encoding": "identity"}) as response,
         ):
             response.raise_for_status()
             if response.status_code != 200 or response.headers.get("Content-Range"):
@@ -637,17 +660,22 @@ def _download_package(url: str, directory: Path) -> Path | None:
                 for chunk in response.iter_bytes():
                     sink.write(chunk)
                     written += len(chunk)
-            if declared_length is not None and written != declared_length:
+            # Compare the declared length with the RAW transfer bytes, not with
+            # the decoded ``written`` count: a gzip-encoded response decodes to
+            # more bytes than its Content-Length (peer review B3).
+            transferred = response.num_bytes_downloaded
+            if declared_length is not None and transferred != declared_length:
                 _detail_log.log(
                     _DETAIL_LEVEL,
-                    "新版本下载长度不符（收到 %s 字节，声明 %s 字节），丢弃安装包（url=%s）",
-                    written,
+                    "新版本下载传输长度不符（实收 %s 字节，声明 %s 字节，落盘解码 %s 字节），丢弃安装包（url=%s）",
+                    transferred,
                     declared_length,
+                    written,
                     url,
                 )
                 _unlink_quietly(partial)
                 return None
-        partial.replace(target)
+        _replace_partial(partial, target)
         problem = _package_problem(target)
         if problem is not None:
             _detail_log.log(_DETAIL_LEVEL, "新版本安装包校验失败：%s（url=%s）", problem, url)
@@ -659,6 +687,25 @@ def _download_package(url: str, directory: Path) -> Path | None:
         _detail_log.log(_DETAIL_LEVEL, "新版本下载失败：%s", url, exc_info=True)
         _unlink_quietly(partial)
         return None
+
+
+def _replace_partial(partial: Path, target: Path) -> None:
+    """Move a finished ``.part`` onto ``target``, clearing a same-name blocker first.
+
+    A stale same-name directory at the destination makes ``Path.replace`` raise
+    ``IsADirectoryError`` on every start, while ``_drop_cached_package`` cannot
+    unlink a directory (its ``OSError`` is swallowed) — that would loop on
+    "download failed" forever (peer review N5).  Clear that blocker once and
+    retry the rename; an existing regular file is replaced atomically as usual.
+    """
+    try:
+        partial.replace(target)
+    except OSError:
+        if target.is_dir() and not target.is_symlink():
+            shutil.rmtree(target, ignore_errors=True)
+        else:
+            _unlink_quietly(target)
+        partial.replace(target)
 
 
 async def _download_in_background(config_dir, update: AppUpdate) -> Path | None:

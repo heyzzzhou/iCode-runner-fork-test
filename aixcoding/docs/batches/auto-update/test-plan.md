@@ -300,3 +300,30 @@
 >   `get_platform().os_name`，测试不再改 `sys.platform`）。
 > - **门禁实测**：auto_update + mock + logging_coverage **197 passed, 2 skipped**；
 >   ruff check / format、ty 三平台（darwin/linux/win32）全绿。
+>
+> 2026-12-22 补记（design 修订三十八，PR #195 独立复审 N1/N2/N3–N8 处置）：
+> - **N1 矩阵项**：`_download_package` 固定发送 `Accept-Encoding: identity`；新增
+>   `test_download_requests_identity_and_accepts_a_gzip_negotiated_installer`
+>   （`httpx.MockTransport` 按请求头协商 gzip/identity，验证请求头为 identity 且完整
+>   落盘）；部分响应参数化补小写 `content-range` 与 `httpx.Headers` 大小写不敏感。
+> - **N2 矩阵项**：`test_the_mock_installer_passes_the_client_check` 按平台参数化覆盖
+>   mock 的 `.deb`/`.rpm`/`.pkg`/`.exe`/`.msi` 字节与 magic；`test_runner.py` 新增
+>   `.msi` 的 `Start-Process` 断言与 Linux `.rpm` 的 `xdg-open` 断言；真实 `.msi`
+>   shell 关联/`.rpm` 桌面关联启动列为已知限制。
+> - **N5/N7 矩阵项**：同名目录阻塞目标时下载清理后重试成功
+>   （`test_download_clears_a_same_named_directory_before_replacing`）；autouse 测试
+>   平台默认目录改用 `tmp_path`。
+> - **门禁实测**：auto_update + mock + logging_coverage **206 passed, 2 skipped**；
+>   ruff check / format、ty 三平台全绿。
+>
+> 2026-12-22 补记（design 修订三十九，PR #195 第二轮评审 B3 修复）：
+> - **B3 矩阵项**：`test_complete_streamed_installer_is_ready_and_reused` 参数化
+>   `identity`/`gzip`，用 `httpx.MockTransport` + `httpx.ByteStream` 模拟真实流式 200
+>   （gzip 用例服务端无视 identity 强制压缩）：首次就绪框 1 次、落盘内容等于原始包、
+>   元数据 `size=8192`、请求头 identity；第二次同版本复用不再请求、就绪框第 2 次。
+> - **N1 用例同步**：`test_download_requests_identity_and_accepts_a_gzip_negotiated_installer`
+>   fake 传输改用 `httpx.ByteStream`，与 `num_bytes_downloaded` 的真实语义一致。
+> - **回归矩阵**：206（含小写响应头）、`Content-Range`、非法长度头、传输短正文、
+>   >1 KiB 截短缓存、无 `size` 旧元数据、跨平台下载/缓存拒绝与纠正 URL 重下全部保持。
+> - **门禁实测**：auto_update + mock + logging_coverage **208 passed, 2 skipped**；
+>   ruff check / format、ty 三平台全绿。

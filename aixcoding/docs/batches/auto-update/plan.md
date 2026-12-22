@@ -203,6 +203,20 @@ finding-B 在 Windows wrapper 锚定安装脚本 `throw` 约定、finding-D
       缓存、无 `size` 旧元数据、跨平台正反与重下成功；文档同步。门禁：auto_update +
       mock + logging_coverage 197 passed / 2 skipped；ruff/format、ty 三平台全绿；零上游、
       R2 清单未变、零登记号、零新增豁免、不重签。
+- [x] **PR #195 独立复审 N1/N2 及 N3–N8 处置（design 修订三十八，2026-12-22）**：
+      N1 下载固定 `Accept-Encoding: identity` 并补 MockTransport gzip 协商用例；N2 mock
+      补 `.msi`/`.rpm` 假字节、runner 补 `.msi`/`.rpm` 启动串断言并记录真实关联启动
+      未验证限制；N3/N4/N8 文档勘误与交叉注释；N5 同名目录阻塞清理重试；N6 测试 fake
+      用 `httpx.Headers` 并测小写 `content-range`；N7 测试默认目录改 `tmp_path`。
+      门禁：auto_update + mock + logging_coverage 206 passed / 2 skipped；ruff/format、
+      ty 三平台全绿；零上游、R2 清单未变、零登记号、零新增豁免、不重签。
+- [x] **PR #195 第二轮评审 B3 修复（design 修订三十九，2026-12-22）**：`Content-Length`
+      改用 `response.num_bytes_downloaded` 原始传输字节核对，落盘与元数据 `size` 保持
+      解码后字节；保留 `Accept-Encoding: identity` 作为非正确性前提的请求偏好。新增
+      `test_complete_streamed_installer_is_ready_and_reused`（`httpx.ByteStream` +
+      `MockTransport`，identity/gzip 参数化，验证就绪、内容一致、`size=8192`、二次复用）；
+      N1 用例改用 `ByteStream`。门禁：auto_update + mock + logging_coverage 208 passed /
+      2 skipped；ruff/format、ty 三平台全绿；零上游、R2 清单未变、零登记号、零新增豁免、不重签。
 
 ## 挂起与备忘
 

@@ -1241,3 +1241,59 @@ B1：`_download_package` 拒绝非 200 / `Content-Range`（HTTP 206）与无法�
 
 **未验证**：Windows 真机边界路径（真实 206 网关、跨平台包下发）未实跑，由本地 HTTPX
 Mock 传输与平台参数化测试覆盖；完整定制套件本轮未重跑（沿用上一轮环境性 6 failed 口径）。
+
+### 2026-12-22 PR #195 独立复审 N1/N2 及 N3–N8 处置（design 修订三十八）
+
+**范围**：`src/chrys/app/aixcoding/update/flow.py`（`Accept-Encoding: identity`、
+`_replace_partial` 同名目录阻塞清理、平台闸门注释与 `Content-Length` 防护边界说明）、
+`aixcoding/mock/update/server.py` 与 README（`.msi` OLE / `.rpm` magic 假包）、
+`aixcoding/tests/auto_update/test_flow.py`（`httpx.MockTransport` gzip 协商、
+小写 `content-range`、同名目录清理重试、`httpx.Headers` fake、mock 假包平台参数化、
+autouse 默认目录改 `tmp_path`）、`aixcoding/tests/auto_update/test_runner.py`
+（`.msi` `Start-Process`、Linux `.rpm` `xdg-open` 断言）、批次六件文档与 design 修订三十八。
+
+**命令与结果（R8）**：
+
+- `uv run pytest aixcoding/tests/auto_update aixcoding/tests/mock/test_update_server.py aixcoding/tests/logging_coverage -q -n0`
+  → **206 passed, 2 skipped**
+- `uv run ruff check src/chrys/app/aixcoding/update/flow.py aixcoding/mock/update/server.py aixcoding/tests/auto_update/test_flow.py aixcoding/tests/auto_update/test_runner.py`
+  → All checks passed!
+- `uv run ruff format --check`（同上 4 文件）→ 4 files already formatted
+- `uv run ty check --error-on-warning --python-platform {darwin,linux,win32} src/chrys`
+  → 三平台均 All checks passed!
+- `uv run python aixcoding/tools/check_docs.py --closure` → check_docs: OK（40 ADR / 65 design / 64 self-review）
+- `uv run python aixcoding/tools/gen_customizations.py --strict` → check OK（164 / 251 / 29 / 27 / 0）
+- `uv run python aixcoding/tools/check_r2_diff.py --base HEAD` → OK（upstream_changed=0）
+- `uv run python aixcoding/tools/check_r3_markers.py --base HEAD` → OK（marker_checked=0, exempt=3）
+- `git diff --check` → 通过
+
+**未验证**：真实 Windows `.msi` shell 关联启动与 Linux `.rpm` 桌面关联启动未实机
+验证（命令串与平台分支已断言，列为 design 修订三十八已知限制）；真实 gzip 协商网关
+以 `httpx.MockTransport` 本地协商模拟覆盖（无真实网络）；完整定制套件本轮未重跑。
+
+### 2026-12-22 PR #195 第二轮评审 B3 修复（design 修订三十九）
+
+**范围**：`flow.py` `Content-Length` 改用 `response.num_bytes_downloaded`（原始传输字节）
+核对，落盘与 `package.json::size` 保持解码后字节；`Accept-Encoding: identity` 作为
+请求偏好保留。测试 `test_complete_streamed_installer_is_ready_and_reused` 参数化
+`identity`/`gzip`（`httpx.MockTransport` + `httpx.ByteStream`），验证完整流式 200
+首次就绪 1 次、落盘内容一致、`size=8192`、请求头 identity、二次同版本复用不再请求；
+原 N1 协商用例 fake 改 `ByteStream`。requirements / test-plan / manual-testing /
+self-review / plan 与 design 修订三十九同步。
+
+**命令与结果（R8）**：
+
+- `uv run pytest aixcoding/tests/auto_update aixcoding/tests/mock/test_update_server.py aixcoding/tests/logging_coverage -q -n0`
+  → **208 passed, 2 skipped**
+- `uv run ruff check`（flow.py / server.py / test_flow.py / test_runner.py）→ All checks passed!
+- `uv run ruff format --check`（同上 4 文件）→ 4 files already formatted
+- `uv run ty check --error-on-warning --python-platform {darwin,linux,win32} src/chrys`
+  → 三平台均 All checks passed!
+- `uv run python aixcoding/tools/check_docs.py --closure` → check_docs: OK
+- `uv run python aixcoding/tools/gen_customizations.py --strict` → OK
+- `uv run python aixcoding/tools/check_r2_diff.py --base HEAD` → OK（upstream_changed=0）
+- `uv run python aixcoding/tools/check_r3_markers.py --base HEAD` → OK（marker_checked=0, exempt=3）
+- `git diff --check` → 通过
+
+**未验证**：生产/真实网关是否压缩及真实网络下载未实跑（以 `MockTransport` +
+`ByteStream` 本地流式响应覆盖 identity 与 gzip 两种编码）；完整定制套件本轮未重跑。

@@ -3,6 +3,21 @@
 > 2026-11-19 整理自实际联调记录。设计文档见同目录 `design.md`；本文面向**动手测试**，
 > 覆盖触发方法、接口清单、状态文件、手动复现命令与已知问题。
 
+> ## ⚠ 2026-12-22 修订 39 补记（PR #195 第二轮评审 B3）
+>
+> `Content-Length` 现按 HTTPX 原始传输字节（`num_bytes_downloaded`）核对，
+> `package.json` 的 `size` 仍记录解码后的安装包实际字节数。网关即便无视
+> `Accept-Encoding: identity` 返回 gzip 压缩的完整 200，安装包仍正常落盘、弹就绪框并
+> 在同版本下次启动复用；206/`Content-Range`、非法长度、传输截短与缓存截短仍被拒绝。
+
+> ## ⚠ 2026-12-22 修订 38 补记（PR #195 复审 N1/N2/N5）
+>
+> 安装包下载请求固定 `Accept-Encoding: identity`，不再因服务端协商 gzip 触发
+> 「下载长度不符」误拒；`package.json` 的 `size` 核对仍只防传输截断/缓存损坏。
+> 下载目标若存在同名目录会先清理再落盘。`.msi`/`.rpm` 与 `.exe`/`.deb` 共用启动路径
+> （Windows `Start-Process`、Linux `xdg-open`，依赖 OS 文件关联），真实向导启动未实机
+> 验证；mock 附件路由已支持 `.msi`/`.rpm` 假字节。
+
 > ## ⚠ 2026-12-22 修订 37 补记（PR #195 评审 B1/B2）
 >
 > 下载只接受完整 HTTP 200 响应：HTTP 206/`Content-Range` 片段或正文短于
