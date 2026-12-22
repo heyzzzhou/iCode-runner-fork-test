@@ -44,8 +44,8 @@ del "%LOCALAPPDATA%\Microsoft\WindowsApps\python3.exe"
 
 ## 3. Error: the aixcoding-cli command is not found
 
-After installation you must open a new terminal so that PATH changes take effect. If the command is still not found:
+After installation, open a new terminal. If the `aixcoding-cli` command is still not found:
 
-- macOS / Linux: add `~/.local/bin` to `PATH` as the installer suggests;
-- Windows: add `%LOCALAPPDATA%\chrys\bin` to your user `PATH`;
-- You can also start with the equivalent commands `aixcoding` or `chrys`.
+- Windows: add `%LOCALAPPDATA%\chrys\bin` to your user `PATH`, and open a new terminal;
+- Kylin OS / UnionTech OS (Linux): use `/usr/bin/aixcoding-cli` directly (the program is installed to `/opt/aixcoding-cli`);
+- macOS: use `/usr/local/bin/aixcoding-cli` directly (the program is installed to `/usr/local/lib/aixcoding-cli`).

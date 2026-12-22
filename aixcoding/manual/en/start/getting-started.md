@@ -19,10 +19,9 @@ The CLI ships six installers. Before installing, download the matching one for y
 
 ### Windows
 
-1. Double-click the downloaded installer. If Windows reports that Smart App Control blocked the app because it may be unsafe, turn Smart App Control off first: open Settings → Privacy & security → Windows Security → App & browser control → Smart App Control settings, choose Off, and then run the installer again.
-2. In the setup wizard, choose the installation location and click **Install** to start.
-3. On the final page you can select Run AIxCoding and Create a desktop shortcut, then click Finish to close the installer.
-4. If you did not select Run AIxCoding, open a new terminal.
+1. Double-click the downloaded installer. If Windows reports that Smart App Control blocked the app because it may be unsafe, turn Smart App Control off first: open Settings → Privacy & security → Windows Security → App & browser control → Smart App Control settings, choose Off, and then run the installer again. Note that Smart App Control cannot be re-enabled without reinstalling Windows, so decide carefully.
+2. The setup wizard is in English. Follow the prompts and click **Install** to start; the installation offers no choices for the install location or other options. After you click **Install**, if an earlier version is installed the wizard may ask whether to replace the existing commands; choose **Yes**. Your settings and sessions are kept.
+3. When the installation completes, click **Finish** to close the wizard, and then open a new terminal.
 
 ### macOS
 
@@ -42,27 +41,33 @@ The CLI ships six installers. Before installing, download the matching one for y
 aixcoding-cli --version
 ```
 
-The command should print the AIxCoding-CLI version number. On macOS or Linux, if your system cannot find `aixcoding-cli`, add `~/.local/bin` to `PATH` as the installer instructs; if the installer reported that `~/.local/bin/aixcoding-cli` already exists, that command starts another program; use the `chrys` command instead. On Windows, open a new terminal; if the installer reported that updating the user PATH failed, add `%LOCALAPPDATA%\chrys\bin` to your user `PATH` manually.
+The command should print the AIxCoding-CLI version number. The installer configures the command entry automatically.
 
-> **Start instructions**: after installation, open AIxCoding-CLI from the desktop or Start-menu shortcut, or start it from a terminal by entering a command. `aixcoding-cli` and `chrys` (the historical command name) are equivalent and start the same program.
+- Kylin OS / UnionTech OS (Linux): the program is installed to `/opt/aixcoding-cli`; open a new terminal and the `aixcoding-cli` command is ready to use.
+- Windows: open a new terminal after installation; if the installer reported that updating the user PATH failed, add `%LOCALAPPDATA%\chrys\bin` to your user `PATH` manually.
+- macOS: the program is installed to `/usr/local/lib/aixcoding-cli`; open a new terminal and the `aixcoding-cli` command is ready to use.
+
+On Kylin OS / UnionTech OS or macOS, if the version shown does not match the one you just installed, an old installation's command is most likely still in `~/.local/bin`: verify with `/usr/bin/aixcoding-cli --version` (Kylin OS / UnionTech OS) or `/usr/local/bin/aixcoding-cli --version` (macOS), then delete the old command in `~/.local/bin`.
+
+> **Start instructions**: after installation, start AIxCoding-CLI from a terminal with the `aixcoding-cli` command; you can also open it from the Start menu (Windows), the Applications folder (macOS) or the app menu (Kylin OS / UnionTech OS).
 
 ### Uninstall AIxCoding-CLI
 
-Run:
+Uninstall by install method:
 
-```shell
-aixcoding-cli uninstall
-```
+- Windows: open Settings → Apps → Installed apps (Apps & features on Windows 10), find AIxCoding CLI and uninstall it, like any regular Windows program.
+- Kylin OS / UnionTech OS (Linux): run `sudo apt remove aixcoding-cli`.
+- macOS: delete AIxCoding-CLI from Applications, then delete the `/usr/local/lib/aixcoding-cli` folder and the `aixcoding-cli` and `aixcoding` command files in `/usr/local/bin`; the last two deletions require administrator permission.
 
-If you installed an offline package, the command lists what it will remove: the `aixcoding-cli` and `chrys` commands and the files the package unpacked. It removes them once you confirm. On Windows, it also removes AIxCoding-CLI from your user `PATH`, and the last files go a moment after the command exits. The package you downloaded stays where you saved it.
+Do not use the `aixcoding-cli uninstall` command for any of these three installs: on Kylin OS / UnionTech OS and macOS it does not remove the files the package wrote to system directories, and on Windows it leaves the entry in Installed apps and the Start-menu shortcut behind.
 
-AIxCoding-CLI keeps its data in `~/.chrys` (`%APPDATA%\chrys` on Windows): your settings, API keys, model profiles, agents, skills, sessions and more. Uninstalling keeps this folder. To delete it and everything in it as well, run `aixcoding-cli uninstall --purge`; if you save sessions in another folder, the `sessions` folder there is deleted too. Add `--yes` to skip the confirmation.
+AIxCoding-CLI keeps its data in `~/.chrys` (`%APPDATA%\chrys` on Windows): your settings, API keys, model profiles, agents, skills, sessions and more. Uninstalling keeps this folder; delete it manually if you want to remove everything in it as well.
 
 ## 2. Start AIxCoding-CLI in a working directory
 
 Open a terminal (PowerShell on Windows) and enter the `aixcoding-cli` command to start AIxCoding-CLI.
 
-To start it in a specific working directory, first go to that directory:
+To start it in a specific working directory, first go to that directory (replace `<working-directory>` with the actual path of your working directory):
 
 ```shell
 cd <working-directory>
@@ -74,10 +79,9 @@ then enter the start command:
 aixcoding-cli
 ```
 
-Replace `<working-directory>` with the actual path to your project. To switch directories after startup, see [Working directory](../guides/daily-use/workspaces.md).
+To switch directories after startup, enter `/chdir`; see [Working directory](../guides/daily-use/workspaces.md) for details.
 
 AIxCoding-CLI first prints `Starting AIxCoding-CLI...` and shows a loading screen while it gets ready. When the main screen appears, it keeps showing that it is loading until the agent is ready.
-
 
 ## 3. Use agents
 
