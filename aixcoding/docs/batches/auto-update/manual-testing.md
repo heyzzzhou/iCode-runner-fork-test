@@ -3,6 +3,16 @@
 > 2026-11-19 整理自实际联调记录。设计文档见同目录 `design.md`；本文面向**动手测试**，
 > 覆盖触发方法、接口清单、状态文件、手动复现命令与已知问题。
 
+> ## ⚠ 2026-12-22 修订 37 补记（PR #195 评审 B1/B2）
+>
+> 下载只接受完整 HTTP 200 响应：HTTP 206/`Content-Range` 片段或正文短于
+> `Content-Length` 的响应会被拒绝并清理临时文件（不写元数据、不弹就绪框）。
+> 成功下载会在 `~/.chrys/updates/<版本>/package.json` 记录 `size`（实际落盘字节数）；
+> 同版本复用前核对当前文件长度与 `size` 一致，缺失或不符（含旧修订 36 缓存与下载后
+> 被截短的缓存）即删除缓存重下。安装包后缀按当前平台白名单限制：Windows
+> `.exe`/`.msi`、macOS `.pkg`、Linux `.deb`/`.rpm`；跨平台包在下载校验与缓存复用两处
+> 均被拒绝，服务器纠正 URL 后同一版本会清理错误平台缓存并重新下载。
+
 > ## ⚠ 2026-12-22 修订 36 导览（先读，取代下方 2026-12-07 zip 导览）
 >
 > 后端 `artifact.url` 现在**直接返回本平台安装程序**（Windows `.exe`/`.msi`、
@@ -266,6 +276,7 @@ curl http://127.0.0.1:7778/debug/requests | python3 -m json.tool
 | 客户端 F6 Log Viewer 看不到更新日志 | 分两种：`aixcoding.*` 记录需要 `[logging] panel = true`（默认 false，只在文件卷），`httpx` 记录一直可见；DETAIL 级追踪（URL 全量/headers/body）只在 `aixcoding.detail.log` |
 | 点「退出并安装」后没有安装器弹出 | wrapper 已退出应用但启动安装器失败时，旧终端会打印三行：`无法启动安装程序…` / `安装包：<路径>` / 条件式提示行。按该路径手动双击即可（路径在 `~/.chrys/updates/<版本>/<安装包文件名>`）；没有三行说明 wrapper 尚未等到父进程退出 |
 | 界面提示「下载失败」但没有就绪弹框 | 下载后校验未过（修订 36）：安装程序后缀（`.exe`/`.msi`/`.pkg`/`.deb`/`.rpm`）/ ≥1024 字节 / 对应容器 magic（`.exe` `MZ`、`.msi` OLE、`.pkg` `xar!`、`.deb` `!<arch>`、`.rpm` `ED AB EE DB`），任一不符即删包。看 `aixcoding.detail.log` 的「新版本安装包校验失败」行；`curl -sS -o pkg <artifact.url>` 手动核对包体 |
-| Windows 报「安装包校验失败」 | 后端下发的不再是"zip 包安装程序"契约（修订 36）：核对 `artifact.url` 是否直链 `.exe`/`.msi` 且文件带 `MZ`/OLE 头；旧 `.zip`/`.tar.gz` 或仅含 `aixcoding-cli.exe` 的包会被拒 |
+| Windows 报「安装包校验失败」 | 后端下发的不再是"zip 包安装程序"契约（修订 36）：核对 `artifact.url` 是否直链本平台 `.exe`/`.msi` 且文件带 `MZ`/OLE 头（修订 37 起跨平台 `.deb`/`.pkg` 也会被拒）；旧 `.zip`/`.tar.gz` 或仅含 `aixcoding-cli.exe` 的包会被拒 |
+| 下载后提示失败或复用后安装失败 | 检查 `aixcoding.detail.log` 是否有「部分响应」「下载长度不符」或「缓存的更新包校验失败」（含「文件大小 … 与登记长度 … 不符」「元数据缺少有效的文件长度记录」「扩展名不是本平台安装程序」）；坏缓存会被自动删除，下次启动重下 |
 | 旧版安装日志在哪 | 修订 33 起**不再有** `install.log`（wrapper 不运行 install、不回放输出）；安装阶段的一切由 OS 向导负责，客户端只在**启动失败**时打印三行错误 |
 | 想立即重试 | 直接重启即可（每次启动都检查）。想清掉缓存/跳过版本再测：删 `~/.chrys/aixcoding-update.json`；`update-skip-today` / `update-failures` 已退役，残留文件可随手删掉 |

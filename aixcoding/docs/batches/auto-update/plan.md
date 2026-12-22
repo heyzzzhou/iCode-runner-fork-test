@@ -195,6 +195,14 @@ finding-B 在 Windows wrapper 锚定安装脚本 `throw` 约定、finding-D
       启动逻辑不变。mock 默认 URL 直接返回带平台 magic 的安装程序；六件文档与 mock README
       同步。门禁：auto_update + mock + logging_coverage 186 passed / 2 skipped；ruff/
       format、ty 改动路径全绿；零上游、R2 清单未变、零登记号、零新增豁免、不重签。
+- [x] **PR #195 Peer Review B1/B2 修复（design 修订三十七，2026-12-22）**：B1 下载拒绝
+      非 200/206/`Content-Range` 与 `Content-Length` 不符响应并清理临时文件，元数据记录
+      `size`，复用核对长度（缺失/不符删缓存重下）；B2 平台判定改用 `get_platform().os_name`，
+      按平台白名单（Windows `.exe`/`.msi`、macOS `.pkg`、Linux `.deb`/`.rpm`）拒绝跨平台
+      下载与缓存，纠正 URL 后清错缓存重下。补测 206、Content-Length 截短、>1 KiB 截短
+      缓存、无 `size` 旧元数据、跨平台正反与重下成功；文档同步。门禁：auto_update +
+      mock + logging_coverage 197 passed / 2 skipped；ruff/format、ty 三平台全绿；零上游、
+      R2 清单未变、零登记号、零新增豁免、不重签。
 
 ## 挂起与备忘
 

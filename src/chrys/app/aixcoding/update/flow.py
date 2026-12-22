@@ -28,7 +28,6 @@ import json
 import logging
 import os
 import shutil
-import sys
 import threading
 import time
 from dataclasses import replace
@@ -85,11 +84,16 @@ _DOWNLOAD_READ_TIMEOUT = 60.0
 _LAUNCH_FAILED_NOTICE = "自动更新未能启动，请稍后重试或手动更新。"
 
 #: The backend serves the platform's native installer directly (no outer zip
-#: archive): the client downloads, validates and launches it as-is.  Only the
-#: known installer suffixes are accepted — a legacy archive (``.zip`` /
-#: ``.tar.gz``) and the old portable ``aixcoding-cli.exe`` must never reach the
-#: OS installer.
-_INSTALLER_SUFFIXES = frozenset({".exe", ".msi", ".pkg", ".deb", ".rpm"})
+#: archive): the client downloads, validates and launches it as-is.  Each OS
+#: accepts only its own installer types (design revision 37, peer review B2):
+#: a Windows client must never download, cache or reuse a Linux ``.deb`` even
+#: when the manifest omits ``artifact.platform``.  Legacy archives (``.zip`` /
+#: ``.tar.gz``) and the old portable ``aixcoding-cli.exe`` are never accepted.
+_PLATFORM_INSTALLER_SUFFIXES: dict[str, frozenset[str]] = {
+    "windows": frozenset({".exe", ".msi"}),
+    "macos": frozenset({".pkg"}),
+    "linux": frozenset({".deb", ".rpm"}),
+}
 #: Container magic per installer suffix (HTML error pages and legacy archives
 #: must fail the structural check before reaching the OS launcher).
 _INSTALLER_MAGICS = {
@@ -100,8 +104,8 @@ _INSTALLER_MAGICS = {
     ".rpm": b"\xed\xab\xee\xdb",
 }
 _MIN_PACKAGE_BYTES = 1024
-#: Fallback installer suffix when a download URL has no usable basename.
-_DEFAULT_PACKAGE_SUFFIXES = {"win32": ".exe", "darwin": ".pkg", "linux": ".deb"}
+#: Fallback installer suffix per OS when a download URL has no usable basename.
+_PLATFORM_DEFAULT_SUFFIXES = {"windows": ".exe", "macos": ".pkg", "linux": ".deb"}
 #: The pre-34 portable entry, never an installer.
 _LEGACY_INSTALLER_NAME = "aixcoding-cli.exe"
 #: The retired zip-wrapping flow's unpack directory, cleaned up when a stale
@@ -352,12 +356,12 @@ async def _confirm_update(app: ChrysApp, config_dir, update: AppUpdate) -> Path 
     """Get the installer on disk, then show the ready dialog; None stops the flow.
 
     The single install path (design revision 21, direct installer): a
-    same-version installer already downloaded and verified is reused;
-    otherwise the manifest URL is downloaded and verified now.  Download
-    failures notify and stop — no dialog, and the next start simply retries
-    (revision 32 retired the failure tally that used to count them).
-    There is no content-digest step: the frozen contract's ``artifact`` carries
-    none (design revision 24).
+    same-version installer already downloaded and verified (including its
+    recorded byte length, revision 37) is reused; otherwise the manifest URL
+    is downloaded and verified now.  Download failures notify and stop — no
+    dialog, and the next start simply retries (revision 32 retired the failure
+    tally that used to count them).  There is no content-digest step: the
+    frozen contract's ``artifact`` carries none (design revision 24).
     """
     # Off the event loop: the reuse check reads and validates the installer
     # (tens of MB) and drops a rejected cache tree, so it would stall the TUI
@@ -389,9 +393,23 @@ def _package_dir(config_dir, version: str) -> Path:
     return _updates_root(config_dir) / version
 
 
+def _platform_os_name() -> str:
+    """This machine's OS name from the shared platform model, or '' when unknown."""
+    try:
+        return get_platform().os_name
+    except Exception:
+        _detail_log.log(_DETAIL_LEVEL, "平台信息读取失败。", exc_info=True)
+        return ""
+
+
+def _allowed_installer_suffixes() -> frozenset[str]:
+    """The installer suffixes THIS platform accepts (empty set when unknown → fail closed)."""
+    return _PLATFORM_INSTALLER_SUFFIXES.get(_platform_os_name(), frozenset())
+
+
 def _default_package_name() -> str:
     """Fallback file name for a nameless URL, carrying this platform's installer suffix."""
-    suffix = _DEFAULT_PACKAGE_SUFFIXES.get(sys.platform, ".deb")
+    suffix = _PLATFORM_DEFAULT_SUFFIXES.get(_platform_os_name(), "")
     return f"aixcoding-update-package{suffix}"
 
 
@@ -439,12 +457,36 @@ def _find_ready_package(config_dir, update: AppUpdate) -> Path | None:
     if not isinstance(name, str) or not _is_plain_file_name(name):
         return None
     package_path = directory / name
-    problem = _package_problem(package_path)
+    problem = _cache_problem(package_path, meta)
     if problem is not None:
         _detail_log.log(_DETAIL_LEVEL, "缓存的更新包校验失败：%s（%s）", problem, package_path)
         _drop_cached_package(directory, name)
         return None
     return package_path
+
+
+def _cache_problem(path: Path, meta: dict[str, object]) -> str | None:
+    """Why a cached installer cannot be reused, or None (design revision 37, B1/B2).
+
+    Reuse requires the ``size`` recorded when the download completed to match
+    the file on disk now — a cache truncated after it was stamped is caught
+    here even when its prefix still passes the structural check and is over
+    the 1 KiB floor.  Metadata without a valid recorded size (e.g. revision
+    36) cannot prove completeness, so it is rejected and re-downloaded too.
+    """
+    recorded = meta.get("size")
+    if isinstance(recorded, bool) or not isinstance(recorded, int) or recorded <= 0:
+        return "元数据缺少有效的文件长度记录"
+    problem = _package_problem(path)
+    if problem is not None:
+        return problem
+    try:
+        actual = path.stat().st_size
+    except OSError as exc:
+        return f"无法读取：{exc}"
+    if actual != recorded:
+        return f"文件大小 {actual} 与登记长度 {recorded} 不符"
+    return None
 
 
 def _is_plain_file_name(value: object) -> bool:
@@ -461,21 +503,37 @@ def _drop_cached_package(directory: Path, package_name: str) -> None:
     partial removal would let the next start trust a half-deleted cache again.
     """
     for victim in (directory / package_name, directory / _PACKAGE_META_NAME):
-        with contextlib.suppress(OSError):
-            victim.unlink(missing_ok=True)
+        _unlink_quietly(victim)
     shutil.rmtree(directory / _LEGACY_UNPACKED_DIR_NAME, ignore_errors=True)
+
+
+def _unlink_quietly(path: Path) -> None:
+    with contextlib.suppress(OSError):
+        path.unlink(missing_ok=True)
 
 
 def _write_package_meta(config_dir, update: AppUpdate, installer_path: Path) -> None:
     """Stamp the download as complete (the reuse marker for the next start).
 
     ``package`` names the installer on disk (the same sanitized basename the
-    download used); the reuse path re-checks it.
+    download used) and ``size`` records its byte length now, so a later start
+    can tell a truncated cache from the completed download (design revision
+    37, peer review B1).  An unreadable installer writes no marker: without
+    a recorded length the cache could never pass reuse.
     """
+    try:
+        size = installer_path.stat().st_size
+    except OSError:
+        _detail_log.log(_DETAIL_LEVEL, "无法读取更新包大小，不写入复用元数据。", exc_info=True)
+        return
+    if size <= 0:
+        _detail_log.log(_DETAIL_LEVEL, "更新包长度为 0，不写入复用元数据。")
+        return
     payload = json.dumps(
         {
             "version": update.version,
             "package": installer_path.name,
+            "size": size,
             "url": update.download_url,
             "downloaded_at": time.time(),
         },
@@ -489,18 +547,21 @@ def _write_package_meta(config_dir, update: AppUpdate, installer_path: Path) -> 
 
 
 def _package_problem(path: Path) -> str | None:
-    """Why the downloaded file is not a native installer, or None.
+    """Why the downloaded file is not this platform's native installer, or None.
 
-    Structural checks only: the suffix is one of the platform installer types
-    (a legacy ``.zip``/``.tar.gz`` archive or the old portable
-    ``aixcoding-cli.exe`` is refused), the file is big enough and starts with
-    that installer container's magic.  Authenticity stays the platform's job
-    (Authenticode / Developer ID / dpkg signature), never a home-grown digest.
+    Structural checks only: the suffix is one of THIS platform's installer
+    types (design revision 37, peer review B2 — a Linux ``.deb`` is refused on
+    Windows even when the manifest omits ``artifact.platform``; a legacy
+    ``.zip``/``.tar.gz`` archive or the old portable ``aixcoding-cli.exe`` is
+    refused too), the file is big enough and starts with that installer
+    container's magic.  Authenticity stays the platform's job (Authenticode /
+    Developer ID / dpkg signature), never a home-grown digest.
     """
     suffix = path.suffix.lower()
-    if suffix not in _INSTALLER_SUFFIXES:
-        allowed = "/".join(sorted(_INSTALLER_SUFFIXES))
-        return f"扩展名不是安装程序（收到 {suffix or '无扩展名'}，允许 {allowed}）"
+    allowed_suffixes = _allowed_installer_suffixes()
+    if suffix not in allowed_suffixes:
+        allowed = "/".join(sorted(allowed_suffixes)) or "无"
+        return f"扩展名不是本平台安装程序（收到 {suffix or '无扩展名'}，本平台允许 {allowed}）"
     if path.name.lower() == _LEGACY_INSTALLER_NAME:
         return f"{_LEGACY_INSTALLER_NAME} 是旧版 CLI 可执行文件，不是安装程序"
     magic = _INSTALLER_MAGICS[suffix]
@@ -530,10 +591,12 @@ def _download_package(url: str, directory: Path) -> Path | None:
     a hanging connection cannot be cancelled, so the thread is simply left
     behind at exit).  The body lands in a ``.part`` sibling and is renamed
     only on completion, so a killed download never leaves a usable package.
-    A completed file must pass ``_package_problem`` (installer suffix, size,
-    container magic), otherwise nothing is handed on.
-    ``trust_env=False`` like every aixcoding client: the intranet endpoint
-    is reached directly, untouched by local proxy variables.
+    A completed file must pass ``_package_problem`` (this platform's installer
+    suffix, size, container magic), otherwise nothing is handed on.  A partial
+    response (HTTP 206 / ``Content-Range``, peer review B1) or a body shorter
+    than its declared ``Content-Length`` is refused and its temporary file
+    removed as well.  ``trust_env=False`` like every aixcoding client: the
+    intranet endpoint is reached directly, untouched by local proxy variables.
     """
     name = _safe_url_basename(url)
     target = directory / name
@@ -551,21 +614,50 @@ def _download_package(url: str, directory: Path) -> Path | None:
             client.stream("GET", url) as response,
         ):
             response.raise_for_status()
+            if response.status_code != 200 or response.headers.get("Content-Range"):
+                _detail_log.log(
+                    _DETAIL_LEVEL,
+                    "新版本下载返回部分响应（HTTP %s），拒绝安装包（url=%s）",
+                    response.status_code,
+                    url,
+                )
+                _unlink_quietly(partial)
+                return None
+            raw_length = response.headers.get("Content-Length")
+            declared_length: int | None = None
+            if raw_length is not None:
+                stripped = raw_length.strip()
+                if not stripped.isdigit():
+                    _detail_log.log(_DETAIL_LEVEL, "新版本下载响应长度头无效：%r（url=%s）", raw_length, url)
+                    _unlink_quietly(partial)
+                    return None
+                declared_length = int(stripped)
+            written = 0
             with partial.open("wb") as sink:
                 for chunk in response.iter_bytes():
                     sink.write(chunk)
+                    written += len(chunk)
+            if declared_length is not None and written != declared_length:
+                _detail_log.log(
+                    _DETAIL_LEVEL,
+                    "新版本下载长度不符（收到 %s 字节，声明 %s 字节），丢弃安装包（url=%s）",
+                    written,
+                    declared_length,
+                    url,
+                )
+                _unlink_quietly(partial)
+                return None
         partial.replace(target)
         problem = _package_problem(target)
         if problem is not None:
             _detail_log.log(_DETAIL_LEVEL, "新版本安装包校验失败：%s（url=%s）", problem, url)
-            with contextlib.suppress(OSError):
-                target.unlink(missing_ok=True)
+            _unlink_quietly(target)
+            _unlink_quietly(partial)
             return None
         return target
     except Exception:
         _detail_log.log(_DETAIL_LEVEL, "新版本下载失败：%s", url, exc_info=True)
-        with contextlib.suppress(OSError):
-            partial.unlink(missing_ok=True)
+        _unlink_quietly(partial)
         return None
 
 

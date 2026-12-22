@@ -285,3 +285,18 @@
 >   ruff check / format、ty（改动路径）全过；完整定制套件 `verify.py --custom-full`
 >   1833 passed / 49 skipped / 6 failed（仅 `telemetry/test_binary_cd.py` 因本机无
 >   `sha256sum`，与本批无关）。
+>
+> 2026-12-22 补记（design 修订三十七，PR #195 评审 B1/B2 修复）：
+> - **B1 矩阵项**：`_download_package` 拒绝 HTTP 206 + `Content-Range` 片段、拒绝
+>   正文短于 `Content-Length` 的响应（均删 `.part`、不落正式包）；确认下载后元数据
+>   `size` 等于文件字节数；`_find_ready_package` 拒绝下载后被截短但 >1 KiB 且头有效的
+>   缓存、拒绝缺少 `size` 的修订 36 旧元数据（连同 `package.json`/遗留 `unpacked/`
+>   删除）；流程级：截短缓存被删后同一流程重下成功（`test_truncated_cache_is_dropped_and_downloaded_again`）。
+> - **B2 矩阵项**：`_package_problem` 按平台参数化正反（Windows 允许 `.exe`/`.msi`、
+>   macOS 仅 `.pkg`、Linux `.deb`/`.rpm`，其余后缀拒绝）；`_download_package` 在
+>   Windows 拒绝 `.deb` 并删除；`_find_ready_package` 拒绝跨平台缓存；流程级：Windows
+>   同版本错误平台缓存被删并下载纠正 URL（`test_wrong_platform_cache_is_dropped_and_the_corrected_url_downloaded`）；
+>   `_safe_url_basename` 平台兜底后缀按 `windows/macos/linux` 参数化（改用
+>   `get_platform().os_name`，测试不再改 `sys.platform`）。
+> - **门禁实测**：auto_update + mock + logging_coverage **197 passed, 2 skipped**；
+>   ruff check / format、ty 三平台（darwin/linux/win32）全绿。

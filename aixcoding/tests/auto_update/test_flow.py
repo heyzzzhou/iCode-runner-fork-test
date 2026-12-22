@@ -18,7 +18,6 @@ import asyncio
 import contextlib
 import json
 import logging
-import sys
 import time
 from pathlib import Path
 from types import SimpleNamespace
@@ -63,13 +62,33 @@ class _FakeScreen:
     """The flow only receives the screen; it never reads from it."""
 
 
+def _pin_platform(
+    monkeypatch: pytest.MonkeyPatch,
+    os_name: str,
+    *,
+    config_dir: Path | None = None,
+) -> None:
+    """Pin the flow's platform model (``os_name`` + config dir) for this test."""
+    monkeypatch.setattr(
+        flow_module,
+        "get_platform",
+        lambda: SimpleNamespace(config_dir=config_dir or Path("/fake-config"), os_name=os_name),
+    )
+
+
+@pytest.fixture(autouse=True)
+def _default_platform(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Default to Linux; platform-specific tests override ``os_name`` with ``_pin_platform``."""
+    _pin_platform(monkeypatch, "linux")
+
+
 def _ungate(monkeypatch: pytest.MonkeyPatch) -> None:
     """Clear every gate the flow checks, so the test drives the logic itself."""
     monkeypatch.setattr(flow_module, "_running_under_pytest", lambda: False)
     monkeypatch.delenv("CI", raising=False)
     monkeypatch.setattr(flow_module, "running_under_textual_web_driver", lambda: False)
     monkeypatch.setattr(flow_module, "detect_install_flavor", lambda: flow_module.InstallFlavor.PIP)
-    monkeypatch.setattr(flow_module, "get_platform", lambda: SimpleNamespace(config_dir=Path("/fake-config")))
+    _pin_platform(monkeypatch, "linux")
 
 
 def _package_dir(tmp_path: Path, version: str = NEW_VERSION) -> Path:
@@ -94,7 +113,7 @@ PACKAGE_URL = "http://m/AIxCoding-999.0.0.deb"
 def board(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Any:
     """An ungated flow over ``tmp_path``: answers scripted, network stubbed."""
     _ungate(monkeypatch)
-    monkeypatch.setattr(flow_module, "get_platform", lambda: SimpleNamespace(config_dir=tmp_path))
+    _pin_platform(monkeypatch, "linux", config_dir=tmp_path)
 
     state: dict[str, Any] = {
         "answers": [],  # what the confirm dialog will say, in order (None = not shown)
@@ -204,7 +223,7 @@ async def test_leftover_failure_files_no_longer_gate_the_flow(board: Any) -> Non
 
 def test_safe_url_basename_reserves_the_metadata_file(monkeypatch: pytest.MonkeyPatch) -> None:
     """N2: a URL named package.json must not collide with the reuse metadata."""
-    monkeypatch.setattr(sys, "platform", "linux")
+    _pin_platform(monkeypatch, "linux")
     fallback = "aixcoding-update-package.deb"
     assert flow_module._safe_url_basename("http://m/package.json") == fallback
     assert flow_module._safe_url_basename("http://m/AIxCoding-999.0.0.deb") == "AIxCoding-999.0.0.deb"
@@ -213,13 +232,13 @@ def test_safe_url_basename_reserves_the_metadata_file(monkeypatch: pytest.Monkey
 
 
 def test_safe_url_basename_fallback_keeps_each_platform_installer_suffix(monkeypatch: pytest.MonkeyPatch) -> None:
-    for platform, suffix in (("win32", ".exe"), ("darwin", ".pkg"), ("linux", ".deb")):
-        monkeypatch.setattr(sys, "platform", platform)
+    for os_name, suffix in (("windows", ".exe"), ("macos", ".pkg"), ("linux", ".deb")):
+        _pin_platform(monkeypatch, os_name)
         assert flow_module._safe_url_basename("http://m/") == f"aixcoding-update-package{suffix}"
 
 
 def test_safe_url_basename_refuses_a_device_name(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(sys, "platform", "linux")
+    _pin_platform(monkeypatch, "linux")
     fallback = "aixcoding-update-package.deb"
     assert flow_module._safe_url_basename("http://m/con.deb") == fallback
     assert flow_module._safe_url_basename("http://m/nul") == fallback
@@ -339,6 +358,7 @@ async def test_confirm_downloads_then_ready_dialog_then_starts(board: Any) -> No
     meta = json.loads((_package_dir(board.tmp_path) / "package.json").read_text(encoding="utf-8"))
     assert meta["version"] == NEWER and meta["package"] == installer_path.name, "the download is stamped for reuse"
     assert meta["url"] == PACKAGE_URL
+    assert meta["size"] == installer_path.stat().st_size, "the completed download's byte length is recorded (B1)"
     assert "installer" not in meta and "unpacked" not in meta, "the installer is stored directly (no archive step)"
 
 
@@ -402,7 +422,7 @@ async def test_download_failure_notifies_and_never_writes_a_failure_file(board: 
     assert not (board.tmp_path / "update-failures").exists(), "no failure bookkeeping any more"
 
 
-def test_package_problem_requires_a_native_installer(tmp_path: Path) -> None:
+def test_package_problem_requires_a_native_installer(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     """Direct-installer shape: only a real native installer header is launchable."""
 
     def _write(name: str, payload: bytes) -> Path:
@@ -410,6 +430,7 @@ def test_package_problem_requires_a_native_installer(tmp_path: Path) -> None:
         path.write_bytes(payload)
         return path
 
+    _pin_platform(monkeypatch, "linux")
     legacy_tar = _write("AIxCoding-999.0.0.tar.gz", b"x" * flow_module._MIN_PACKAGE_BYTES)
     assert flow_module._package_problem(legacy_tar) is not None, "a retired archive is not the release shape"
 
@@ -422,21 +443,43 @@ def test_package_problem_requires_a_native_installer(tmp_path: Path) -> None:
     html_as_deb = _write("AIxCoding-999.0.0.deb", b"<html>" + b"x" * flow_module._MIN_PACKAGE_BYTES)
     assert flow_module._package_problem(html_as_deb) is not None, "an HTML page saved as .deb is rejected"
 
-    html_as_pkg = _write("AIxCoding-999.0.0.pkg", b"<html>" + b"x" * flow_module._MIN_PACKAGE_BYTES)
-    assert flow_module._package_problem(html_as_pkg) is not None, "the container magic must match the suffix"
+    html_as_rpm = _write("AIxCoding-999.0.0.rpm", b"<html>" + b"x" * flow_module._MIN_PACKAGE_BYTES)
+    assert flow_module._package_problem(html_as_rpm) is not None, "the container magic must match the suffix"
 
+    _pin_platform(monkeypatch, "windows")
     legacy_cli = _write("aixcoding-cli.exe", b"MZ" + b"x" * flow_module._MIN_PACKAGE_BYTES)
     assert flow_module._package_problem(legacy_cli) is not None, "the old portable CLI entry is not an installer"
 
+
+@pytest.mark.parametrize(
+    ("os_name", "allowed_suffixes"),
+    (
+        ("windows", (".exe", ".msi")),
+        ("macos", (".pkg",)),
+        ("linux", (".deb", ".rpm")),
+    ),
+)
+def test_package_problem_is_platform_scoped(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    os_name: str,
+    allowed_suffixes: tuple[str, ...],
+) -> None:
+    """B2: each OS accepts only its own native installer types."""
+    _pin_platform(monkeypatch, os_name)
     for suffix, magic in (
-        (".deb", b"!<arch>\n"),
-        (".rpm", b"\xed\xab\xee\xdb"),
-        (".pkg", b"xar!"),
         (".exe", b"MZ"),
         (".msi", b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"),
+        (".pkg", b"xar!"),
+        (".deb", b"!<arch>\n"),
+        (".rpm", b"\xed\xab\xee\xdb"),
     ):
-        good = _write(f"AIxCoding-999.0.0{suffix}", magic + b"x" * flow_module._MIN_PACKAGE_BYTES)
-        assert flow_module._package_problem(good) is None, suffix
+        candidate = tmp_path / f"AIxCoding-999.0.0{suffix}"
+        candidate.write_bytes(magic + b"x" * flow_module._MIN_PACKAGE_BYTES)
+        if suffix in allowed_suffixes:
+            assert flow_module._package_problem(candidate) is None, (os_name, suffix)
+        else:
+            assert flow_module._package_problem(candidate) is not None, (os_name, suffix)
 
 
 def test_reuse_rejects_a_legacy_archive_cache(board: Any) -> None:
@@ -449,7 +492,14 @@ def test_reuse_rejects_a_legacy_archive_cache(board: Any) -> None:
     legacy_unpacked.mkdir()
     (legacy_unpacked / "aixcoding-cli").write_bytes(b"x")
     (meta_dir / "package.json").write_text(
-        json.dumps({"version": NEWER, "package": legacy.name, "installer": "unpacked/aixcoding-cli"}),
+        json.dumps(
+            {
+                "version": NEWER,
+                "package": legacy.name,
+                "size": legacy.stat().st_size,
+                "installer": "unpacked/aixcoding-cli",
+            }
+        ),
         encoding="utf-8",
     )
 
@@ -486,6 +536,7 @@ def test_the_mock_installer_passes_the_client_check(tmp_path: Path) -> None:
 def test_reuse_revalidates_a_truncated_installer(board: Any) -> None:
     """Reuse re-checks the installer each start, so a truncated cache is never launched."""
     installer = _make_installer(board.tmp_path)
+    installer.write_bytes(b"!<arch>\n" + b"x" * 8192)
     flow_module._write_package_meta(board.tmp_path, AppUpdate(version=NEWER, download_url=PACKAGE_URL), installer)
     installer.write_bytes(b"!<arch>\n")  # truncated after the metadata was written
 
@@ -493,10 +544,105 @@ def test_reuse_revalidates_a_truncated_installer(board: Any) -> None:
     assert not installer.exists(), "the truncated installer is removed so the next start downloads cleanly"
 
 
-def _fake_download(monkeypatch: pytest.MonkeyPatch, payload: bytes) -> None:
+def test_reuse_rejects_a_cache_truncated_above_one_kib(board: Any) -> None:
+    """B1: a cache shortened after download fails the recorded-size check even over 1 KiB."""
+    installer = _make_installer(board.tmp_path)
+    installer.write_bytes(b"!<arch>\n" + b"x" * 8192)
+    flow_module._write_package_meta(board.tmp_path, AppUpdate(version=NEWER, download_url=PACKAGE_URL), installer)
+    installer.write_bytes(b"!<arch>\n" + b"x" * 2048)  # still > 1024 bytes with a valid header
+
+    assert flow_module._find_ready_package(board.tmp_path, AppUpdate(version=NEWER, download_url=PACKAGE_URL)) is None
+    assert not installer.exists() and not (installer.parent / "package.json").exists(), (
+        "the unverifiable cache is dropped"
+    )
+
+
+def test_reuse_rejects_metadata_without_a_recorded_size(board: Any) -> None:
+    """B1: revision-36 metadata (no size) cannot prove completeness and is re-downloaded."""
+    installer = _make_installer(board.tmp_path)
+    meta = installer.parent / "package.json"
+    meta.write_text(json.dumps({"version": NEWER, "package": installer.name}), encoding="utf-8")
+
+    assert flow_module._find_ready_package(board.tmp_path, AppUpdate(version=NEWER, download_url=PACKAGE_URL)) is None
+    assert not installer.exists() and not meta.exists(), "the unverifiable cache is deleted so the next start downloads"
+
+
+def test_reuse_rejects_a_foreign_platform_cache(board: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    """B2: a Linux .deb cached on Windows is refused even when the manifest omits platform."""
+    _pin_platform(monkeypatch, "windows", config_dir=board.tmp_path)
+    installer = _make_installer(board.tmp_path, name="AIxCoding-999.0.0.deb")
+    flow_module._write_package_meta(board.tmp_path, AppUpdate(version=NEWER, download_url=PACKAGE_URL), installer)
+
+    assert flow_module._find_ready_package(board.tmp_path, AppUpdate(version=NEWER, download_url=PACKAGE_URL)) is None
+    assert not installer.exists(), "the wrong-platform installer is dropped"
+
+
+async def test_truncated_cache_is_dropped_and_downloaded_again(board: Any) -> None:
+    """B1: a cache truncated after stamping is rejected, dropped, and downloaded again."""
+    stale = _make_installer(board.tmp_path, name="AIxCoding-999.0.0-stale.deb")
+    stale.write_bytes(b"!<arch>\n" + b"x" * 8192)
+    flow_module._write_package_meta(
+        board.tmp_path,
+        AppUpdate(version=NEWER, download_url="http://m/fixed.deb"),
+        stale,
+    )
+    stale.write_bytes(b"!<arch>\n" + b"x" * 2048)  # truncated after the metadata was written
+    fresh = _make_installer(board.tmp_path, name="AIxCoding-999.0.0.deb")
+    board.state["found"] = [AppUpdate(version=NEWER, download_url="http://m/fixed.deb")]
+    board.state["answers"] = [CONFIRM]
+    board.state["downloads"] = [fresh]
+    board.state["ready_answers"] = [CONFIRM]
+
+    await flow_module._flow(_FakeApp(), _FakeScreen())
+
+    assert board.state["downloaded"] == [("http://m/fixed.deb", NEWER)], "the truncated cache is never reused"
+    assert not stale.exists(), "the stale truncated package is deleted before re-downloading"
+    meta = json.loads((_package_dir(board.tmp_path) / "package.json").read_text(encoding="utf-8"))
+    assert meta["package"] == fresh.name and meta["size"] == fresh.stat().st_size
+    assert board.state["updates"], "the fresh download reaches the launcher"
+
+
+async def test_wrong_platform_cache_is_dropped_and_the_corrected_url_downloaded(
+    board: Any,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """B2: on Windows a same-version .deb cache is cleared and the corrected .exe URL downloaded."""
+    _pin_platform(monkeypatch, "windows", config_dir=board.tmp_path)
+    wrong = _make_installer(board.tmp_path, name="AIxCoding-999.0.0.deb")
+    flow_module._write_package_meta(
+        board.tmp_path,
+        AppUpdate(version=NEWER, download_url="http://m/test.deb"),
+        wrong,
+    )
+    good = _make_installer(board.tmp_path, name="AIxCoding-999.0.0.exe")
+    board.state["found"] = [AppUpdate(version=NEWER, download_url="http://m/fixed.exe")]
+    board.state["answers"] = [CONFIRM]
+    board.state["downloads"] = [good]
+    board.state["ready_answers"] = [CONFIRM]
+
+    await flow_module._flow(_FakeApp(), _FakeScreen())
+
+    assert board.state["downloaded"] == [("http://m/fixed.exe", NEWER)], "the wrong-platform cache is never reused"
+    assert not wrong.exists(), "the wrong-platform package is deleted"
+    meta = json.loads((_package_dir(board.tmp_path) / "package.json").read_text(encoding="utf-8"))
+    assert meta["package"] == good.name and meta["size"] == good.stat().st_size
+    assert board.state["updates"], "the corrected platform installer reaches the launcher"
+
+
+def _fake_download(
+    monkeypatch: pytest.MonkeyPatch,
+    payload: bytes,
+    *,
+    status_code: int = 200,
+    headers: dict[str, str] | None = None,
+) -> None:
     """Serve ``payload`` as the download body, without a network or an httpx install."""
 
     class _Response:
+        def __init__(self) -> None:
+            self.status_code = status_code
+            self.headers = headers or {}
+
         def raise_for_status(self) -> None:
             pass
 
@@ -534,10 +680,46 @@ def _fake_download(monkeypatch: pytest.MonkeyPatch, payload: bytes) -> None:
 
 def test_download_discards_a_package_that_fails_validation(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     """A saved HTML login page must never reach the OS installer."""
+    _pin_platform(monkeypatch, "linux", config_dir=tmp_path)
     _fake_download(monkeypatch, b"<html>gateway login</html>")
 
     assert flow_module._download_package(PACKAGE_URL, tmp_path) is None
     assert not (tmp_path / "AIxCoding-999.0.0.deb").exists(), "the rejected file is deleted, not installed"
+
+
+def test_download_rejects_a_partial_response(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """B1: HTTP 206 / Content-Range is a fragment, never a complete installer."""
+    _pin_platform(monkeypatch, "windows", config_dir=tmp_path)
+    _fake_download(
+        monkeypatch,
+        b"MZ" + b"x" * 2048,
+        status_code=206,
+        headers={"Content-Range": "bytes 0-2047/8192"},
+    )
+
+    assert flow_module._download_package("http://m/test.exe", tmp_path) is None
+    assert not (tmp_path / "test.exe").exists(), "the partial response is not saved as a package"
+    assert not list(tmp_path.glob("*.part")), "no temporary file survives the rejection"
+
+
+def test_download_rejects_a_body_shorter_than_content_length(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """B1: a truncated body is refused even when it still carries the right magic."""
+    _pin_platform(monkeypatch, "windows", config_dir=tmp_path)
+    _fake_download(monkeypatch, b"MZ" + b"x" * 2048, headers={"Content-Length": "8192"})
+
+    assert flow_module._download_package("http://m/test.exe", tmp_path) is None
+    assert not (tmp_path / "test.exe").exists()
+    assert not list(tmp_path.glob("*.part"))
+
+
+def test_download_rejects_a_foreign_platform_installer(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """B2: Windows refuses a Linux .deb even when the manifest omitted artifact.platform."""
+    _pin_platform(monkeypatch, "windows", config_dir=tmp_path)
+    _fake_download(monkeypatch, b"!<arch>\n" + b"x" * 2048)
+
+    assert flow_module._download_package("http://m/test.deb", tmp_path) is None
+    assert not (tmp_path / "test.deb").exists()
+    assert not list(tmp_path.glob("*.part"))
 
 
 def test_download_returns_the_direct_installer(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:

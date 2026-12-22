@@ -967,6 +967,37 @@
 > 责任人 2026-11-12 本人落盘值。本条由 AI 追加、git 留痕；同批 requirements / test-plan /
 > manual-testing / verification / self-review / plan 同步。
 
+> 2026-12-22（三十七）**PR #195 Peer Review B1/B2 修复：部分响应与截短缓存拒绝、按平台限制安装包类型**。
+> 评审基线提交 `17f55121`（本批唯一提交）；B1/B2 均为 confirm blocker，本次一并闭环：
+>
+> ① **B1 下载部分响应与截短缓存**：`_download_package` 在 `raise_for_status()` 之后
+> 拒绝非 200 或带 `Content-Range` 头的响应（HTTP 206 片段不再写入或替换正式文件），
+> 拒绝无法解析的 `Content-Length` 头；声明了 `Content-Length` 时必须与实际落盘字节数
+> 一致，否则删 `.part` 并返回 None（不登记、不弹就绪框）。下载写入包后
+> `_write_package_meta` 将实际落盘字节数记为 `size`（`stat` 失败或长度为 0 不写元数据）；
+> 复用 `_cache_problem` 要求元数据 `size` 为有效正整数且等于文件当前字节数，缺失
+> （修订 36 旧元数据）或不等（下载后被截短，即使仍大于 1 KiB 且文件头有效）一律按坏
+> 缓存处理：连同 `package.json` 与遗留 `unpacked/` 删除，随后由同一流程重新下载。
+>
+> ② **B2 跨平台安装包**：平台判定统一走共享模型 `get_platform().os_name`（移除
+> `sys.platform` 分支与导入）；集中维护 `_PLATFORM_INSTALLER_SUFFIXES`（`windows`：
+> `.exe`/`.msi`；`macos`：`.pkg`；`linux`：`.deb`/`.rpm`）与 `_PLATFORM_DEFAULT_SUFFIXES`
+> （`.exe`/`.pkg`/`.deb`）。`_package_problem` 的后缀白名单改为当前平台允许集合（未知
+> 平台为空集，fail closed），下载落盘校验与缓存复用共用同一校验，因此即使 manifest
+> 省略 `artifact.platform`，Windows 也会拒绝 `.deb` 等跨平台包；同版本 URL 纠正为
+> 本平台安装包后，旧错误平台缓存被删除并重新下载。
+>
+> ③ **测试**：`test_flow.py` 平台默认固定为 Linux（autouse fixture），平台用例经
+> `_pin_platform` 参数化——新增 HTTP 206/`Content-Range` 拒绝、`Content-Length` 截短
+> 拒绝、>1 KiB 截短缓存拒绝、无 `size` 旧元数据拒绝、截短缓存删除后重下成功、跨平台
+> 下载拒绝、跨平台缓存拒绝及 Windows 同版本纠正 URL 后清错缓存重下；`_package_problem`
+> 按平台参数化正反（允许/拒绝集合与 magic），旧 `aixcoding-cli.exe` 拒绝在 Windows
+> 平台下验证；确认下载用例断言元数据 `size`。
+>
+> ④ **文档**：requirements / test-plan / manual-testing / verification / self-review / plan
+> 同步；mock 与 runner 无需改动。零上游文件、R2 清单未变、零登记号、零新增豁免；按
+> DEVELOPMENT §4.1 不触发重签，头部签认字段保持责任人 2026-11-12 本人落盘值。
+
 ## 0. 前置事实
 
 1. **上游检查与本批并存**：上游 `app/update_check.py`（每日一次查 PyPI→GitHub，欢迎页

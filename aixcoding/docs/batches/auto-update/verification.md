@@ -1207,3 +1207,37 @@ verification 与本轮同步；mock README 同步。零上游文件、R2 清单�
 `_package_problem` 后缀白名单拒绝；② `runner.py` 模块 docstring 修订号补为
 `revisions 33/34/36`。复查：`check_docs.py --closure` → OK；`ruff check` /
 `ruff format --check`、`ty check` 改动路径通过；`git diff --check` 通过。
+
+### 2026-12-22 PR #195 Peer Review B1/B2 修复（design 修订三十七）
+
+**范围**：`src/chrys/app/aixcoding/update/flow.py`、`aixcoding/tests/auto_update/test_flow.py`。
+B1：`_download_package` 拒绝非 200 / `Content-Range`（HTTP 206）与无法解析的
+`Content-Length`；声明了 `Content-Length` 时核对实际落盘字节，不符删 `.part` 返回 None；
+`_write_package_meta` 记录 `size`（stat 失败/0 不写）；`_cache_problem` 复用前核对 `size`
+为正整数且等于当前文件字节数，缺失（修订 36 旧元数据）或不等即与 `_package_problem` 失败
+一样删除安装包、`package.json` 与遗留 `unpacked/`，随后重下。B2：平台判定改用
+`get_platform().os_name`，`_PLATFORM_INSTALLER_SUFFIXES`（Windows `.exe`/`.msi`、macOS
+`.pkg`、Linux `.deb`/`.rpm`）与 `_PLATFORM_DEFAULT_SUFFIXES` 统一管理；下载校验与缓存
+复用均按当前平台白名单拒绝跨平台包（未知平台 fail closed）。测试新增 206 / 截短正文 /
+>1 KiB 截短缓存 / 无 `size` 旧元数据 / 截短后重下成功 / 跨平台下载与缓存拒绝 / Windows
+同版本纠正 URL 后清错缓存重下，`_package_problem` 与兜底后缀按平台参数化；移除
+`sys.platform` 测试改用 `_pin_platform`。
+
+**命令与结果（R8）**：
+
+- `uv run pytest aixcoding/tests/auto_update aixcoding/tests/mock/test_update_server.py aixcoding/tests/logging_coverage -q -n0`
+  → **197 passed, 2 skipped**
+- `uv run ruff check src/chrys/app/aixcoding/update/flow.py aixcoding/tests/auto_update/test_flow.py`
+  → All checks passed!
+- `uv run ruff format --check src/chrys/app/aixcoding/update/flow.py aixcoding/tests/auto_update/test_flow.py`
+  → 2 files already formatted
+- `uv run ty check --error-on-warning --python-platform {darwin,linux,win32} src/chrys`
+  → 三平台均 All checks passed!
+- `uv run python aixcoding/tools/check_docs.py --closure` → check_docs: OK（40 ADR / 65 design / 64 self-review）
+- `uv run python aixcoding/tools/gen_customizations.py --strict` → check OK（164 登记 / 251 marker / 29 design / 27 retired / 0 warning）
+- `uv run python aixcoding/tools/check_r2_diff.py --base HEAD` → OK（upstream_changed=0）
+- `uv run python aixcoding/tools/check_r3_markers.py --base HEAD` → OK（marker_checked=0, exempt=3）
+- `git diff --check` → 通过
+
+**未验证**：Windows 真机边界路径（真实 206 网关、跨平台包下发）未实跑，由本地 HTTPX
+Mock 传输与平台参数化测试覆盖；完整定制套件本轮未重跑（沿用上一轮环境性 6 failed 口径）。

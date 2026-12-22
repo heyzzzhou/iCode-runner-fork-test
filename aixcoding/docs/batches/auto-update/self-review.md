@@ -461,3 +461,21 @@ AI 的自查结论不是签认；签认前 block 条目必须全数闭环。
 > 门禁 2026-12-22：auto_update + mock + logging_coverage **186 passed, 2 skipped**；
 > ruff check/format、ty 目标路径全绿；完整定制套件 1833 passed / 49 skipped /
 > 6 failed（仅本机缺 `sha256sum` 的 telemetry 用例，与本批无关）。
+>
+> 2026-12-22（修订三十七）PR #195 Peer Review B1/B2 修复补记（记录档追加，R10 不触发
+> 重签）：
+> - **B1（confirm blocker）**：部分响应（HTTP 206/`Content-Range`、`Content-Length` 不符）
+>   原可写入并被登记；缓存截短后长度不核对，>1 KiB 且头有效仍被复用。修复：下载拒绝
+>   部分/截短响应并清理 `.part`；元数据记录实际落盘 `size`；复用 `_cache_problem` 核对
+>   `size`（缺失或不等删包、元数据与遗留 `unpacked/` 后重下）。补测 206、截短正文、
+>   >1 KiB 截短缓存、无 `size` 旧元数据与重下成功。
+> - **B2（confirm blocker）**：后缀白名单为全平台并集，Windows 可接受并复用 Linux
+>   `.deb`（manifest 缺 `artifact.platform`）。修复：平台判定改用 `get_platform().os_name`；
+>   集中维护每平台允许后缀与兜底后缀；下载校验与缓存复用共用当前平台白名单（未知平台
+>   fail closed）。补测平台参数化正反、跨平台下载/缓存拒绝与 Windows 纠正 URL 后清错
+>   缓存重下。
+> - **文档链**：design 修订三十七；requirements / test-plan / manual-testing /
+>   verification / self-review / plan 同步；mock 与 runner 无需改动。
+> - **门禁**：auto_update + mock + logging_coverage **197 passed, 2 skipped**；ruff
+>   check/format、ty 三平台（darwin/linux/win32）全绿；零上游文件、R2 清单未变、零
+>   登记号、零新增豁免、不重签。
