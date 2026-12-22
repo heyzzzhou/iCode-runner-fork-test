@@ -19,14 +19,14 @@ The CLI ships six installers. Before installing, download the matching one for y
 
 ### Windows
 
-1. Double-click the downloaded installer. If Windows reports that Smart App Control blocked the app because it may be unsafe, turn Smart App Control off first: open Settings → Privacy & security → Windows Security → App & browser control → Smart App Control settings, choose Off, and then run the installer again. Note that Smart App Control cannot be re-enabled without reinstalling Windows, so decide carefully.
+1. Double-click the downloaded installer and run it. If your system blocks installation or cannot verify the publisher, stop: check the package signature, or compare its SHA256 digest with one obtained independently from a trusted release channel (see [Build information](../guides/daily-use/build-info.md)); if you cannot verify the source or the installer is still blocked, contact support.
 2. The setup wizard is in English. Follow the prompts and click **Install** to start; the installation offers no choices for the install location or other options. After you click **Install**, if an earlier version is installed the wizard may ask whether to replace the existing commands; choose **Yes**. Your settings and sessions are kept.
 3. When the installation completes, click **Finish** to close the wizard, and then open a new terminal.
 
 ### macOS
 
 1. Double-click the downloaded `.pkg` package to open the Install AIxCoding-CLI wizard, which walks through the Introduction, Destination Select and Installation Type pages.
-2. If macOS says the package cannot be opened because Apple cannot verify the software, open System Settings → Privacy & Security, allow the package to run under Security, and then open the package again.
+2. If macOS says the package cannot be verified, stop and handle it as above: check the package signature or its SHA256 digest; if you cannot verify the source or the installer is still blocked, contact support.
 3. On the Installation Type page click Install, and click Close once the installer reports that the installation succeeded.
 
 ### Kylin OS / UnionTech OS
@@ -47,7 +47,7 @@ The command should print the AIxCoding-CLI version number. The installer configu
 - Windows: open a new terminal after installation; if the installer reported that updating the user PATH failed, add `%LOCALAPPDATA%\chrys\bin` to your user `PATH` manually.
 - macOS: the program is installed to `/usr/local/lib/aixcoding-cli`; open a new terminal and the `aixcoding-cli` command is ready to use.
 
-On Kylin OS / UnionTech OS or macOS, if the version shown does not match the one you just installed, an old installation's command is most likely still in `~/.local/bin`: verify with `/usr/bin/aixcoding-cli --version` (Kylin OS / UnionTech OS) or `/usr/local/bin/aixcoding-cli --version` (macOS), then delete the old command in `~/.local/bin`.
+On Kylin OS / UnionTech OS or macOS, if the version shown does not match the one you just installed, an old installation's command is most likely still in `~/.local/bin`: run `command -v aixcoding-cli` first to confirm the path actually being hit and check which old command it is before deleting — verify with `/usr/bin/aixcoding-cli --version` (Kylin OS / UnionTech OS) or `/usr/local/bin/aixcoding-cli --version` (macOS) to compare versions.
 
 > **Start instructions**: after installation, start AIxCoding-CLI from a terminal with the `aixcoding-cli` command; you can also open it from the Start menu (Windows), the Applications folder (macOS) or the app menu (Kylin OS / UnionTech OS).
 

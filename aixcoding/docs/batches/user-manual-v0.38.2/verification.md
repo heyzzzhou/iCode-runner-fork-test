@@ -100,6 +100,30 @@ check_links.py（6 个改动文件 + 桌面定稿）结论: PASS
 tests/foundation/test_documentation.py  11 passed
 ```
 
+## 2026-12-22 PR #191 基线复验（独立评审 AI Codex + 开发 AI 复跑）
+
+评审 Codex 独立复跑（从本地精确基线 023d5b6b 导出独立目录还原，未切用户分支）：
+
+```
+$ uv run python aixcoding/tools/gen_customizations.py --strict
+退出 0，164 登记行、251 标记、29 份设计、27 个退役 ID、0 warning
+（PR 基线 main@023d5b6b 上 strict 零 error——与发布分支 main_aixcoding_cli_0.38.2 的 7 个 error 区分：7 个 marker 系 skip_ci 批次，不在本 PR diff）
+
+$ uv run python aixcoding/tools/check_docs.py --closure
+退出 0，40 ADR、65 design、64 self-review，OK
+
+$ uv run pytest tests/foundation/test_documentation.py -n0 -q --tb=short
+退出 0，11 passed in 0.68s
+
+$ uv run python -c "from chrys.foundation.config.settings import Settings; print(Settings.__dataclass_fields__['session_title_auto'].default)"
+True（与合并基线代码一致——据此处置 blocker-2：settings 两行回退 true）
+
+$ uv run python - 双语内容断言
+每种语言 6 种平台架构组合、2 个 64 位示例哈希、无 0.38.1 残留；相对 Markdown 目标文件中文 13 处、英文 17 处全部存在
+```
+
+GitHub Actions（PR #191）：Customization aggregation gate、govern、upstream aggregation gate 均成功；ci、Custom tests、Guard hooks 跳过（纯文档批次，按需域未触碰）。已知残余：strict 7 error 属发布分支 skip_ci 批次（不属本 PR）；升级排查句已补 `command -v aixcoding-cli`（评审 T3 建议）。
+
 ## 2026-12-21 评审修复轮（B1/B2/B3/S1-S3/R2-2/R2-4 + 第四轮 R3-1/R3-2 处置后，真实输出）
 
 ```
