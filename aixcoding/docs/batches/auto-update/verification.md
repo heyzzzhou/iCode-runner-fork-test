@@ -1165,3 +1165,164 @@ URL basename、解压路径拒绝设备名）；`test_client.py` 断言改按 `C
 - **F3 裁决（同日，A 方案）**：接受明文 HTTP + 零内容校验 + 执行 OS 安装器（原文「都是在内网，
   外部人员访问不了」「这个保护也不是必须的」）；残余风险与重议条件见 design 修订三十五⑩
 - 未在本轮改动内：F4/F6/F8（既有登记）
+
+### 2026-12-22 修订三十六处置（直接下发原生安装包，移除 zip 解压）
+
+**范围**：后端 `artifact.url` 直接返回平台原生安装程序（Windows `.exe`/`.msi`、macOS
+`.pkg`、Linux `.deb`/`.rpm`），不再包一层 zip。`src/chrys/app/aixcoding/update/flow.py`：
+`_package_problem` 改为安装程序后缀 + ≥1024 字节 + 容器 magic 校验（拒绝 `.zip`/
+`.tar.gz`、HTML 冒充、错 magic、`aixcoding-cli.exe`）；`_download_package` 下载校验后
+直接返回安装程序；删除 `_unpack_installer`、`_safe_member_path`、`_is_installer_member`、
+`_member_name` 及 zip 常量；`_drop_cached_package` 保留旧 `unpacked/` 清理；
+`_write_package_meta` 只写 `version`/`package`/`url`/`downloaded_at`。`runner.py` 的平台
+启动逻辑（macOS `open` / Linux `xdg-open` / Windows `Start-Process`）不变，仅同步注释。
+mock：默认 `artifact.url` 改为 `release-installers-<platform>-v<version>.<ext>`，
+假字节带对应 magic；旧 zip/tar.gz 路由保留；README 同步。
+
+**文档同步**：design.md 修订三十六、requirements/test-plan/plan/self-review/manual-testing/
+verification 与本轮同步；mock README 同步。零上游文件、R2 清单未变、零登记号、零新增豁免。
+
+**命令与结果（R8）**：
+
+- `uv run pytest aixcoding/tests/auto_update aixcoding/tests/mock/test_update_server.py aixcoding/tests/logging_coverage -q -n0`
+  → **186 passed, 2 skipped**
+- `uv run ruff check` / `uv run ruff format --check`（5 个 Python 改动文件）→
+  All checks passed! / already formatted
+- `uv run ty check --error-on-warning --python-platform linux src/chrys/app/aixcoding/update src/chrys/app/aixcoding/update/flow.py src/chrys/app/aixcoding/update/runner.py`
+  → All checks passed!
+- `uv run python aixcoding/tools/check_docs.py --closure` → check_docs: OK
+- `uv run python aixcoding/tools/gen_customizations.py --strict` → check OK — 164
+  registration row(s) / 251 marker(s) across 29 design(s), 27 retired id(s), 0 warning(s)
+- `uv run python aixcoding/tools/check_r2_diff.py --base HEAD` → OK（upstream_changed=0）
+- `uv run python aixcoding/tools/verify.py --custom-full` → 1833 passed, 49 skipped,
+  6 failed；失败全部来自 `aixcoding/tests/telemetry/test_binary_cd.py`（本机无 `sha256sum`，
+  环境问题，与本轮改动无关）。
+
+**未验证**：真实 Windows/macOS/Linux 安装器端到端弹窗启动（需对应 OS 环境与真实后端）；
+本轮无摘要校验与明文 HTTP 残余风险沿用修订二十四/三十五口径不变。
+
+**2026-12-22 评审后处置（Approve，无 blocker）**：两条非阻塞观察已落盘——
+① `_safe_url_basename` 兜底边界在 design 修订三十六⑧ 与代码 docstring 明确：仅无 basename
+时按平台补安装程序后缀，有 basename 但无安装程序后缀（如 `/download`）不猜扩展名、由
+`_package_problem` 后缀白名单拒绝；② `runner.py` 模块 docstring 修订号补为
+`revisions 33/34/36`。复查：`check_docs.py --closure` → OK；`ruff check` /
+`ruff format --check`、`ty check` 改动路径通过；`git diff --check` 通过。
+
+### 2026-12-22 PR #195 Peer Review B1/B2 修复（design 修订三十七）
+
+**范围**：`src/chrys/app/aixcoding/update/flow.py`、`aixcoding/tests/auto_update/test_flow.py`。
+B1：`_download_package` 拒绝非 200 / `Content-Range`（HTTP 206）与无法解析的
+`Content-Length`；声明了 `Content-Length` 时核对实际落盘字节，不符删 `.part` 返回 None；
+`_write_package_meta` 记录 `size`（stat 失败/0 不写）；`_cache_problem` 复用前核对 `size`
+为正整数且等于当前文件字节数，缺失（修订 36 旧元数据）或不等即与 `_package_problem` 失败
+一样删除安装包、`package.json` 与遗留 `unpacked/`，随后重下。B2：平台判定改用
+`get_platform().os_name`，`_PLATFORM_INSTALLER_SUFFIXES`（Windows `.exe`/`.msi`、macOS
+`.pkg`、Linux `.deb`/`.rpm`）与 `_PLATFORM_DEFAULT_SUFFIXES` 统一管理；下载校验与缓存
+复用均按当前平台白名单拒绝跨平台包（未知平台 fail closed）。测试新增 206 / 截短正文 /
+>1 KiB 截短缓存 / 无 `size` 旧元数据 / 截短后重下成功 / 跨平台下载与缓存拒绝 / Windows
+同版本纠正 URL 后清错缓存重下，`_package_problem` 与兜底后缀按平台参数化；移除
+`sys.platform` 测试改用 `_pin_platform`。
+
+**命令与结果（R8）**：
+
+- `uv run pytest aixcoding/tests/auto_update aixcoding/tests/mock/test_update_server.py aixcoding/tests/logging_coverage -q -n0`
+  → **197 passed, 2 skipped**
+- `uv run ruff check src/chrys/app/aixcoding/update/flow.py aixcoding/tests/auto_update/test_flow.py`
+  → All checks passed!
+- `uv run ruff format --check src/chrys/app/aixcoding/update/flow.py aixcoding/tests/auto_update/test_flow.py`
+  → 2 files already formatted
+- `uv run ty check --error-on-warning --python-platform {darwin,linux,win32} src/chrys`
+  → 三平台均 All checks passed!
+- `uv run python aixcoding/tools/check_docs.py --closure` → check_docs: OK（40 ADR / 65 design / 64 self-review）
+- `uv run python aixcoding/tools/gen_customizations.py --strict` → check OK（164 登记 / 251 marker / 29 design / 27 retired / 0 warning）
+- `uv run python aixcoding/tools/check_r2_diff.py --base HEAD` → OK（upstream_changed=0）
+- `uv run python aixcoding/tools/check_r3_markers.py --base HEAD` → OK（marker_checked=0, exempt=3）
+- `git diff --check` → 通过
+
+**未验证**：Windows 真机边界路径（真实 206 网关、跨平台包下发）未实跑，由本地 HTTPX
+Mock 传输与平台参数化测试覆盖；完整定制套件本轮未重跑（沿用上一轮环境性 6 failed 口径）。
+
+### 2026-12-22 PR #195 独立复审 N1/N2 及 N3–N8 处置（design 修订三十八）
+
+**范围**：`src/chrys/app/aixcoding/update/flow.py`（`Accept-Encoding: identity`、
+`_replace_partial` 同名目录阻塞清理、平台闸门注释与 `Content-Length` 防护边界说明）、
+`aixcoding/mock/update/server.py` 与 README（`.msi` OLE / `.rpm` magic 假包）、
+`aixcoding/tests/auto_update/test_flow.py`（`httpx.MockTransport` gzip 协商、
+小写 `content-range`、同名目录清理重试、`httpx.Headers` fake、mock 假包平台参数化、
+autouse 默认目录改 `tmp_path`）、`aixcoding/tests/auto_update/test_runner.py`
+（`.msi` `Start-Process`、Linux `.rpm` `xdg-open` 断言）、批次六件文档与 design 修订三十八。
+
+**命令与结果（R8）**：
+
+- `uv run pytest aixcoding/tests/auto_update aixcoding/tests/mock/test_update_server.py aixcoding/tests/logging_coverage -q -n0`
+  → **206 passed, 2 skipped**
+- `uv run ruff check src/chrys/app/aixcoding/update/flow.py aixcoding/mock/update/server.py aixcoding/tests/auto_update/test_flow.py aixcoding/tests/auto_update/test_runner.py`
+  → All checks passed!
+- `uv run ruff format --check`（同上 4 文件）→ 4 files already formatted
+- `uv run ty check --error-on-warning --python-platform {darwin,linux,win32} src/chrys`
+  → 三平台均 All checks passed!
+- `uv run python aixcoding/tools/check_docs.py --closure` → check_docs: OK（40 ADR / 65 design / 64 self-review）
+- `uv run python aixcoding/tools/gen_customizations.py --strict` → check OK（164 / 251 / 29 / 27 / 0）
+- `uv run python aixcoding/tools/check_r2_diff.py --base HEAD` → OK（upstream_changed=0）
+- `uv run python aixcoding/tools/check_r3_markers.py --base HEAD` → OK（marker_checked=0, exempt=3）
+- `git diff --check` → 通过
+
+**未验证**：真实 Windows `.msi` shell 关联启动与 Linux `.rpm` 桌面关联启动未实机
+验证（命令串与平台分支已断言，列为 design 修订三十八已知限制）；真实 gzip 协商网关
+以 `httpx.MockTransport` 本地协商模拟覆盖（无真实网络）；完整定制套件本轮未重跑。
+
+### 2026-12-22 PR #195 第二轮评审 B3 修复（design 修订三十九）
+
+**范围**：`flow.py` `Content-Length` 改用 `response.num_bytes_downloaded`（原始传输字节）
+核对，落盘与 `package.json::size` 保持解码后字节；`Accept-Encoding: identity` 作为
+请求偏好保留。测试 `test_complete_streamed_installer_is_ready_and_reused` 参数化
+`identity`/`gzip`（`httpx.MockTransport` + `httpx.ByteStream`），验证完整流式 200
+首次就绪 1 次、落盘内容一致、`size=8192`、请求头 identity、二次同版本复用不再请求；
+原 N1 协商用例 fake 改 `ByteStream`。requirements / test-plan / manual-testing /
+self-review / plan 与 design 修订三十九同步。
+
+**命令与结果（R8）**：
+
+- `uv run pytest aixcoding/tests/auto_update aixcoding/tests/mock/test_update_server.py aixcoding/tests/logging_coverage -q -n0`
+  → **208 passed, 2 skipped**
+- `uv run ruff check`（flow.py / server.py / test_flow.py / test_runner.py）→ All checks passed!
+- `uv run ruff format --check`（同上 4 文件）→ 4 files already formatted
+- `uv run ty check --error-on-warning --python-platform {darwin,linux,win32} src/chrys`
+  → 三平台均 All checks passed!
+- `uv run python aixcoding/tools/check_docs.py --closure` → check_docs: OK
+- `uv run python aixcoding/tools/gen_customizations.py --strict` → OK
+- `uv run python aixcoding/tools/check_r2_diff.py --base HEAD` → OK（upstream_changed=0）
+- `uv run python aixcoding/tools/check_r3_markers.py --base HEAD` → OK（marker_checked=0, exempt=3）
+- `git diff --check` → 通过
+
+**未验证**：生产/真实网关是否压缩及真实网络下载未实跑（以 `MockTransport` +
+`ByteStream` 本地流式响应覆盖 identity 与 gzip 两种编码）；完整定制套件本轮未重跑。
+
+### 2026-12-22 PR #195 第三轮评审 B4 修复（design 修订四十）
+
+**范围**：`flow.py` 下载改为 `tempfile.mkstemp` 同目录私有 `.part`（`_create_partial`），
+`_unlink_quietly` 支持 `Path | None`；`_replace_partial` 仅在源 `.part` 仍存在且目标为
+同名目录（非符号链接）时清理重试，其余替换异常上抛并保留既有目标。测试新增
+`test_concurrent_downloads_never_delete_the_published_installer`（线程事件交错）、
+`test_failed_replace_preserves_an_existing_installer`（`PermissionError`）、
+`test_replace_partial_missing_source_preserves_the_target`；N5 同名目录用例断言无
+`*.part` 残留。docs/requirements/test-plan/manual-testing/self-review/plan 与 design
+修订四十同步。
+
+**命令与结果（R8）**：
+
+- `uv run pytest aixcoding/tests/auto_update aixcoding/tests/mock/test_update_server.py aixcoding/tests/logging_coverage -q -n0`
+  → **211 passed, 2 skipped**
+- `uv run ruff check src/chrys/app/aixcoding/update/flow.py aixcoding/tests/auto_update/test_flow.py`
+  → All checks passed!
+- `uv run ruff format --check`（同上 2 文件）→ 2 files already formatted
+- `uv run ty check --error-on-warning --python-platform {darwin,linux,win32} src/chrys`
+  → 三平台均 All checks passed!
+- `uv run python aixcoding/tools/check_docs.py --closure` → check_docs: OK
+- `uv run python aixcoding/tools/gen_customizations.py --strict` → check OK（164 / 251 / 29 / 27 / 0）
+- `uv run python aixcoding/tools/check_r2_diff.py --base HEAD` → OK（upstream_changed=0）
+- `uv run python aixcoding/tools/check_r3_markers.py --base HEAD` → OK（marker_checked=0, exempt=3）
+- `git diff --check` → 通过
+
+**未验证**：真实多实例并发发生于生产环境的概率未测（以线程事件确定交错复现 B4）；
+生产网关/真实安装器端到端未实跑；完整定制套件本轮未重跑。

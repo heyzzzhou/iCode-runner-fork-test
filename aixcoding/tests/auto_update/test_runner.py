@@ -152,6 +152,29 @@ def test_windows_installer_snippet_doubles_embedded_quotes() -> None:
     )
 
 
+def test_windows_msi_uses_the_same_start_process_launch(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """N2: the accepted ``.msi`` suffix reaches the same launcher string as ``.exe``.
+
+    Real Windows shell-association (msiexec) launch is a documented limitation,
+    not exercised here; the command shape is identical.
+    """
+    package = tmp_path / "AIxCoding-9.9.9.msi"
+    snippet = windows_installer_snippet(r"C:\Users\me\Downloads\AIxCoding-9.9.9.msi")
+    assert snippet == "Start-Process -FilePath 'C:\\Users\\me\\Downloads\\AIxCoding-9.9.9.msi' -ErrorAction Stop"
+    monkeypatch.setattr(sys, "platform", "win32")
+    argv = build_wrapper(4242, tmp_path, package, "9.9.9")
+    script = _windows_script(argv)
+    assert "Start-Process -FilePath" in script and str(package) in script
+
+
+def test_linux_rpm_uses_xdg_open(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """N2: the accepted ``.rpm`` suffix reaches the same ``xdg-open`` launcher string."""
+    package = tmp_path / "AIxCoding-9.9.9.rpm"
+    monkeypatch.setattr(sys, "platform", "linux")
+    argv = build_wrapper(4242, tmp_path, package, "9.9.9")
+    assert argv[0:2] == ["sh", "-c"] and f"xdg-open {shlex.quote(str(package))}" in argv[2]
+
+
 def _windows_script(argv: list[str]) -> str:
     """Decode the ``-EncodedCommand`` payload back into the script (peer review B2)."""
     assert argv[0:3] == ["powershell", "-NoProfile", "-EncodedCommand"], (

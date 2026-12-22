@@ -269,3 +269,72 @@
 > 门禁实测：auto_update + mock + logging_coverage **223 passed, 4 skipped**（macOS；
 > 2 条跳过为新增的 Windows-only 用例，2 条为 model-catalog 平台用例）；ruff/format/ty
 > 三平台全过。
+>
+> 2026-12-22 补记（design 修订三十六，直接下发原生安装包）：
+> - **新增/改写矩阵项**：`_package_problem` 直接安装包校验（后缀 `.exe/.msi/.pkg/.deb/.rpm`、
+>   ≥1024 字节、按后缀比对容器 magic；旧 `.zip`/`.tar.gz`、HTML 冒充、错 magic 与
+>   `aixcoding-cli.exe` 均拒）；`_download_package` 下载后直接返回安装包（无解压）；
+>   `_safe_url_basename` 无文件名兜底按平台带安装包后缀、设备名拒绝；
+>   复用每次启动重验直接安装包，旧归档缓存（含 `unpacked/`）删除，元数据拒绝 `../`；
+>   mock 默认 URL 直接返回安装包（≥1 KiB、带平台 magic，非 zip），跨模块假包断言
+>   直接喂给 `_package_problem` 为 None；旧 zip 包下载/复用被拒。
+> - **退役矩阵项**：修订 34 的 zip 成员/解压/zip-slip 用例随解压链路删除；
+>   手工冒烟 4 的"HTML 冒充 zip / 截断 zip / 包内无安装程序"改为"HTML 冒充 `.deb` /
+>   错 magic / 截断安装包 → 通知且不弹就绪框、坏包被删"；冒烟 5 仍退役。
+> - **门禁实测**：auto_update + mock + logging_coverage **186 passed, 2 skipped**；
+>   ruff check / format、ty（改动路径）全过；完整定制套件 `verify.py --custom-full`
+>   1833 passed / 49 skipped / 6 failed（仅 `telemetry/test_binary_cd.py` 因本机无
+>   `sha256sum`，与本批无关）。
+>
+> 2026-12-22 补记（design 修订三十七，PR #195 评审 B1/B2 修复）：
+> - **B1 矩阵项**：`_download_package` 拒绝 HTTP 206 + `Content-Range` 片段、拒绝
+>   正文短于 `Content-Length` 的响应（均删 `.part`、不落正式包）；确认下载后元数据
+>   `size` 等于文件字节数；`_find_ready_package` 拒绝下载后被截短但 >1 KiB 且头有效的
+>   缓存、拒绝缺少 `size` 的修订 36 旧元数据（连同 `package.json`/遗留 `unpacked/`
+>   删除）；流程级：截短缓存被删后同一流程重下成功（`test_truncated_cache_is_dropped_and_downloaded_again`）。
+> - **B2 矩阵项**：`_package_problem` 按平台参数化正反（Windows 允许 `.exe`/`.msi`、
+>   macOS 仅 `.pkg`、Linux `.deb`/`.rpm`，其余后缀拒绝）；`_download_package` 在
+>   Windows 拒绝 `.deb` 并删除；`_find_ready_package` 拒绝跨平台缓存；流程级：Windows
+>   同版本错误平台缓存被删并下载纠正 URL（`test_wrong_platform_cache_is_dropped_and_the_corrected_url_downloaded`）；
+>   `_safe_url_basename` 平台兜底后缀按 `windows/macos/linux` 参数化（改用
+>   `get_platform().os_name`，测试不再改 `sys.platform`）。
+> - **门禁实测**：auto_update + mock + logging_coverage **197 passed, 2 skipped**；
+>   ruff check / format、ty 三平台（darwin/linux/win32）全绿。
+>
+> 2026-12-22 补记（design 修订三十八，PR #195 独立复审 N1/N2/N3–N8 处置）：
+> - **N1 矩阵项**：`_download_package` 固定发送 `Accept-Encoding: identity`；新增
+>   `test_download_requests_identity_and_accepts_a_gzip_negotiated_installer`
+>   （`httpx.MockTransport` 按请求头协商 gzip/identity，验证请求头为 identity 且完整
+>   落盘）；部分响应参数化补小写 `content-range` 与 `httpx.Headers` 大小写不敏感。
+> - **N2 矩阵项**：`test_the_mock_installer_passes_the_client_check` 按平台参数化覆盖
+>   mock 的 `.deb`/`.rpm`/`.pkg`/`.exe`/`.msi` 字节与 magic；`test_runner.py` 新增
+>   `.msi` 的 `Start-Process` 断言与 Linux `.rpm` 的 `xdg-open` 断言；真实 `.msi`
+>   shell 关联/`.rpm` 桌面关联启动列为已知限制。
+> - **N5/N7 矩阵项**：同名目录阻塞目标时下载清理后重试成功
+>   （`test_download_clears_a_same_named_directory_before_replacing`）；autouse 测试
+>   平台默认目录改用 `tmp_path`。
+> - **门禁实测**：auto_update + mock + logging_coverage **206 passed, 2 skipped**；
+>   ruff check / format、ty 三平台全绿。
+>
+> 2026-12-22 补记（design 修订三十九，PR #195 第二轮评审 B3 修复）：
+> - **B3 矩阵项**：`test_complete_streamed_installer_is_ready_and_reused` 参数化
+>   `identity`/`gzip`，用 `httpx.MockTransport` + `httpx.ByteStream` 模拟真实流式 200
+>   （gzip 用例服务端无视 identity 强制压缩）：首次就绪框 1 次、落盘内容等于原始包、
+>   元数据 `size=8192`、请求头 identity；第二次同版本复用不再请求、就绪框第 2 次。
+> - **N1 用例同步**：`test_download_requests_identity_and_accepts_a_gzip_negotiated_installer`
+>   fake 传输改用 `httpx.ByteStream`，与 `num_bytes_downloaded` 的真实语义一致。
+> - **回归矩阵**：206（含小写响应头）、`Content-Range`、非法长度头、传输短正文、
+>   >1 KiB 截短缓存、无 `size` 旧元数据、跨平台下载/缓存拒绝与纠正 URL 重下全部保持。
+> - **门禁实测**：auto_update + mock + logging_coverage **208 passed, 2 skipped**；
+>   ruff check / format、ty 三平台全绿。
+>
+> 2026-12-22 补记（design 修订四十，PR #195 第三轮评审 B4 修复）：
+> - **B4 矩阵项**：`test_concurrent_downloads_never_delete_the_published_installer`
+>   （双线程事件交错：A 停在替换前 → B 下载、替换并写元数据 → A 恢复；断言安装包存在、
+>   内容一致、`size=8192`、下次复用且无 `.part` 残留）；
+>   `test_failed_replace_preserves_an_existing_installer`（`PermissionError` 时原目标
+>   内容不变、仅清本任务临时文件）；`test_replace_partial_missing_source_preserves_the_target`
+>   （源 `.part` 消失时目标保留）；N5 同名目录用例保留并断言无 `.part`。
+> - **回归矩阵**：B1/B2/B3、N1–N8 全部既有用例保持。
+> - **门禁实测**：auto_update + mock + logging_coverage **211 passed, 2 skipped**；
+>   ruff check / format、ty 三平台全绿。

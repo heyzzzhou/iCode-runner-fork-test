@@ -915,6 +915,177 @@
 > **已知限制**：系统策略拦截 wrapper 脚本的机器上自动更新无法启动，用户每次只会看到上述
 > 启动失败提示，需手动安装。
 
+> 2026-12-22（三十六）**后端改为直接下发原生安装包（无外层 zip）：移除客户端解压步骤**。
+> 触发事实：后端 `artifact.url` 不再返回 `release-installers-...zip`，而是直接返回该平台
+> 安装程序文件（Windows `.exe`/`.msi`、macOS `.pkg`、Linux `.deb`/`.rpm`）；按用户指示
+> "下载改成直接是安装包，保持原有不同平台的逻辑"，修订三十四的 zip 包裹/解压链路退役。
+>
+> ① **包形态与校验（flow）**：只接受安装程序后缀（`.exe`/`.msi`/`.pkg`/`.deb`/`.rpm`），
+> 拒绝 `.zip`/`.tar.gz` 归档与旧 `aixcoding-cli.exe` 便携入口；在 `.part` → 正式名
+> `replace` 后校验 ≥1024 字节 + 容器 magic（`.exe`→`MZ`、`.msi`→OLE
+> `D0 CF 11 E0 A1 B1 1A E1`、`.pkg`→`xar!`、`.deb`→`!<arch>\n`、`.rpm`→
+> `ED AB EE DB`），任一不符写 detail「新版本安装包校验失败：…」、删除文件并返回 None。
+> 下载完成直接返回该安装程序路径，不再调用 `_unpack_installer`。
+>
+> ② **退役解压逻辑**：删除 `_unpack_installer`、`_safe_member_path`、
+> `_is_installer_member`、`_member_name`、`_PACKAGE_SUFFIX`/`_PACKAGE_MAGIC`/
+> `_UNPACKED_DIR_NAME`；`_drop_cached_package` 仍清理遗留 `unpacked/` 目录（仅用于删除
+> 旧版本缓存，不再写入）。无文件名 URL 的兜底名带当前平台安装程序后缀
+> （`_DEFAULT_PACKAGE_SUFFIXES`：win32 `.exe` / darwin `.pkg` / linux `.deb`）。
+>
+> ③ **复用与元数据**：`package.json` 的 `package` 直接记录安装程序文件名，删除
+> `installer` 字段；`_find_ready_package` 每次启动重验该文件，失败即删包、元数据与
+> 遗留 `unpacked/`；旧修订 34 缓存（zip + unpacked）因后缀/文件校验不过自然淘汰。
+>
+> ④ **平台启动逻辑不变**：runner 仍按平台模拟双击——macOS `open <pkg>`、Linux
+> `xdg-open <deb>`、Windows `Start-Process <exe>`；等待父进程退出、就绪弹框、失败三行
+> 提示、启动握手与中文文案口径均不变。
+>
+> ⑤ **mock**：默认 `artifact.url` 改为直接指向
+> `release-installers-<platform>-v<version>.<ext>`（`.exe`/`.pkg`/`.deb`，假字节带对应
+> magic）；旧 `.zip`/`.tar.gz` 路由保留用于归档形态对比演练；README/测试同步。
+>
+> ⑥ **测试**：`test_flow.py` 重写直接安装包校验/下载/复用/旧缓存清理用例；
+> `test_update_server.py` 断言默认 URL 直接返回带 magic 的安装包（非 zip）；
+> `mock/update/README.md` 同步。实跑：auto_update + mock + logging_coverage
+> **186 passed, 2 skipped**；ruff/format、ty 目标路径全过；完整定制套件 1833 passed、
+> 49 skipped、6 failed（`telemetry/test_binary_cd.py` 因本机缺 `sha256sum`，与本次无关）。
+>
+> ⑦ **被本条取代的正文**（R10 原行不改写）：修订三十四①②③（zip 校验、客户端解压到
+> `unpacked/`、`package.json.installer` 字段与元数据路径归一）、修订三十三②的扩展名说明
+> 由本条①取代；修订三十四⑧的 mock 默认 URL 改为本条⑤。
+>
+> ⑧ **评审非阻塞观察处置（2026-12-22）**：① 明确 `_safe_url_basename` 兜底边界——
+> 仅在无 basename（空/`/`/`.`/`..`/`package.json`/设备名）时按平台补安装程序后缀；
+> **有 basename 但无安装程序后缀**（如 `http://host/download`）不猜扩展名，保持原样并在
+> `_package_problem` 被后缀白名单拒绝（安全降级，不下载为可执行目标）；②
+> `runner.py` 模块 docstring 修订号补全为 `revisions 33/34/36`。评审结论 Approve、无
+> blocker。
+>
+> 零上游文件、R2 清单（3 个上游文件及各自行数）未变、零登记号、零新增豁免（`stat`/
+> `zipfile` 移除，`shutil` 仍为标准库）；按 DEVELOPMENT §4.1 不触发重签，头部签认字段保持
+> 责任人 2026-11-12 本人落盘值。本条由 AI 追加、git 留痕；同批 requirements / test-plan /
+> manual-testing / verification / self-review / plan 同步。
+
+> 2026-12-22（三十七）**PR #195 Peer Review B1/B2 修复：部分响应与截短缓存拒绝、按平台限制安装包类型**。
+> 评审基线提交 `17f55121`（本批唯一提交）；B1/B2 均为 confirm blocker，本次一并闭环：
+>
+> ① **B1 下载部分响应与截短缓存**：`_download_package` 在 `raise_for_status()` 之后
+> 拒绝非 200 或带 `Content-Range` 头的响应（HTTP 206 片段不再写入或替换正式文件），
+> 拒绝无法解析的 `Content-Length` 头；声明了 `Content-Length` 时必须与实际落盘字节数
+> 一致，否则删 `.part` 并返回 None（不登记、不弹就绪框）。下载写入包后
+> `_write_package_meta` 将实际落盘字节数记为 `size`（`stat` 失败或长度为 0 不写元数据）；
+> 复用 `_cache_problem` 要求元数据 `size` 为有效正整数且等于文件当前字节数，缺失
+> （修订 36 旧元数据）或不等（下载后被截短，即使仍大于 1 KiB 且文件头有效）一律按坏
+> 缓存处理：连同 `package.json` 与遗留 `unpacked/` 删除，随后由同一流程重新下载。
+>
+> ② **B2 跨平台安装包**：平台判定统一走共享模型 `get_platform().os_name`（移除
+> `sys.platform` 分支与导入）；集中维护 `_PLATFORM_INSTALLER_SUFFIXES`（`windows`：
+> `.exe`/`.msi`；`macos`：`.pkg`；`linux`：`.deb`/`.rpm`）与 `_PLATFORM_DEFAULT_SUFFIXES`
+> （`.exe`/`.pkg`/`.deb`）。`_package_problem` 的后缀白名单改为当前平台允许集合（未知
+> 平台为空集，fail closed），下载落盘校验与缓存复用共用同一校验，因此即使 manifest
+> 省略 `artifact.platform`，Windows 也会拒绝 `.deb` 等跨平台包；同版本 URL 纠正为
+> 本平台安装包后，旧错误平台缓存被删除并重新下载。
+>
+> ③ **测试**：`test_flow.py` 平台默认固定为 Linux（autouse fixture），平台用例经
+> `_pin_platform` 参数化——新增 HTTP 206/`Content-Range` 拒绝、`Content-Length` 截短
+> 拒绝、>1 KiB 截短缓存拒绝、无 `size` 旧元数据拒绝、截短缓存删除后重下成功、跨平台
+> 下载拒绝、跨平台缓存拒绝及 Windows 同版本纠正 URL 后清错缓存重下；`_package_problem`
+> 按平台参数化正反（允许/拒绝集合与 magic），旧 `aixcoding-cli.exe` 拒绝在 Windows
+> 平台下验证；确认下载用例断言元数据 `size`。
+>
+> ④ **文档**：requirements / test-plan / manual-testing / verification / self-review / plan
+> 同步；mock 与 runner 无需改动。零上游文件、R2 清单未变、零登记号、零新增豁免；按
+> DEVELOPMENT §4.1 不触发重签，头部签认字段保持责任人 2026-11-12 本人落盘值。
+
+> 2026-12-22（三十八）**PR #195 独立复审 N1/N2 及 N3–N8 处置**：
+>
+> ① **N1（blocker，传输编码）**：`_download_package` 统一发送
+> `Accept-Encoding: identity`。httpx `iter_bytes()` 产出**解码后**字节，而
+> `Content-Length` 是**编码后**长度（RFC 9110 §8.6）；修订三十七的逐字节比对在
+> 服务器协商 gzip 时必然误拒（`written=解码后 8192` vs `Content-Length=压缩后 47`），
+> 导致用户永久看到下载失败。安装包本身已压缩，传输层 gzip 无收益；改为显式
+> identity 并新增 `httpx.MockTransport` + `Content-Encoding: gzip` 协商用例钉住请求头
+> 与成功落盘。同时澄清 `Content-Length` 比对的防护范围：只防传输截断/缓存损坏，不防
+> 同源明文服务器自报截短长度（真实性仍由平台签名承担）。
+>
+> ② **N2（major，`.msi`/`.rpm` 启动覆盖）**：mock `_fake_installer_bytes` 补 `.msi`
+> （OLE 头）/`.rpm`（`ED AB EE DB`）；`test_runner.py` 补 `.msi` 的
+> `Start-Process -FilePath` 断言与 Linux `.rpm` 的 `xdg-open` 断言；**已知限制**：
+> `.msi` 走 Windows shell 文件关联（`msiexec`）、`.rpm` 走桌面 `xdg-open`，真实
+> 安装器启动未实机验证；关联缺失/策略拦截时落入 wrapper 启动失败三行错误提示。
+>
+> ③ **N3/N4/N8 文档勘误（R10 不改写原行，自本条生效）**：
+> - 修订三十六② 写的 `_DEFAULT_PACKAGE_SUFFIXES`、键 `win32/darwin` 被修订三十七
+>   `_PLATFORM_DEFAULT_SUFFIXES`、键 `windows/macos` 取代；修订三十六“删除
+>   `_UNPACKED_DIR_NAME`”实际是改名为 `_LEGACY_UNPACKED_DIR_NAME` 保留旧目录清理；
+> - 修订三十七②“未知平台为空集 fail closed”归因勘误：`detect_platform()` 的 else
+>   分支把非 Windows/macOS 一律映射 `linux`，真正的未知平台闸门是请求侧
+>   `client.py::_PLATFORMS`（`sys.platform`）；flow 的 `_allowed_installer_suffixes`
+>   空集仅为平台探测失败/键更动时的防御性 fail-closed。三套平台判定并存（flow 用
+>   `get_platform().os_name` 做包校验、`client.py` 用 `sys.platform` 做请求契约、
+>   `runner.py` 用 `sys.platform` 做宿主启动分支），已在 `flow.py` 常量与 helper 注释
+>   交叉说明；
+> - 修订三十七②“移除 `sys.platform` 分支与导入”仅指 `flow.py`（测试同步改为
+>   `_pin_platform`），`runner.py`/`client.py` 的 `sys.platform` 用法保留。
+>
+> ④ **N5/N6/N7**：`_replace_partial` 在 `Path.replace` 失败时先清同名目录/阻塞目标
+> 再重试（避免同名目录导致永久下载失败循环）；测试 fake `_Response.headers` 改用
+> `httpx.Headers`（大小写不敏感）并覆盖小写 `content-range`；测试 autouse 平台默认目录
+> 改为每用例 `tmp_path`（移除 `/fake-config` 盘根陷阱）。
+>
+> ⑤ **文档与门禁**：requirements / test-plan / manual-testing / verification /
+> self-review / plan 同步；mock README 同步 `.msi`/`.rpm` 假包。零上游文件、R2 清单未变、
+> 零登记号、零新增豁免；按 DEVELOPMENT §4.1 不触发重签，头部签认字段保持责任人
+> 2026-11-12 本人落盘值。
+
+> 2026-12-22（三十九）**PR #195 第二轮评审 B3 修复：传输长度核对改用原始传输字节**：
+>
+> ① **B3（confirm blocker）**：`iter_bytes()` 返回解码后内容，`Content-Length` 是编码后
+> 长度；网关/代理即使收到 `Accept-Encoding: identity` 仍可能返回 gzip 编码响应（完整
+> 200 但正文 4208 字节、解码 8192 字节），修订三十八用解码后 `written` 与声明长度比较
+> 仍会误拒并删 `.part`，持续压缩时自动更新永久失败。**修复**：流读完后用
+> `response.num_bytes_downloaded`（HTTPX 原始传输字节计数）核对 `Content-Length`；
+> 落盘内容与 `package.json::size` 仍取解码后实际写入字节（由 `_write_package_meta`
+> 记录、复用 `_cache_problem` 校验）；`Accept-Encoding: identity` 保留为减少压缩的
+> 请求偏好，不再是正确性前提。206/`Content-Range`/非法长度头/短正文/缓存截短的拒绝
+> 逻辑不变；`Content-Length` 核对仍只覆盖传输截断与缓存损坏，不代表来源完整性。
+>
+> ② **测试**：新增 `test_complete_streamed_installer_is_ready_and_reused`（参数化
+> `identity`/`gzip`），用真实 `httpx.MockTransport` + `httpx.ByteStream` 让 HTTPX
+> 负责解码与传输计数：完整 200 时首次下载弹就绪框 1 次、落盘内容与原始安装包一致、
+> 元数据 `size=8192`、请求头 `Accept-Encoding: identity`；第二次同版本复用缓存不再
+> 发起请求、再次弹就绪框。原 N1 用例改为同样使用 `ByteStream`。
+>
+> ③ **文档与门禁**：requirements / test-plan / manual-testing / verification /
+> self-review / plan 同步。零上游文件、R2 清单未变、零登记号、零新增豁免；按
+> DEVELOPMENT §4.1 不触发重签，头部签认字段保持责任人 2026-11-12 本人落盘值。
+
+> 2026-12-22（四十）**PR #195 第三轮评审 B4 修复：下载私有临时文件与替换失败不误删已发布安装包**：
+>
+> ① **B4（confirm blocker）**：修订三十八为 N5 新增的 `_replace_partial` 捕获所有
+> `OSError` 并无条件删除正式目标（非目录分支 `_unlink_quietly(target)`）。两个同版本
+> 实例共用 `name.part`：A 写完临时文件停在 `replace` 前，B 完成下载并替换发布
+> `fixed.exe` 与 `package.json`；A 恢复时源 `.part` 已被 B 移走 → `FileNotFoundError`
+> 进入清理分支删除 B 的正式安装包，B 确认后交给助手的是失效路径，用户退出后安装失败。
+> **修复**：① `_download_package` 经 `_create_partial`（`tempfile.mkstemp(prefix=...,
+> suffix=".part", dir=...)`）为每次下载分配同目录私有临时文件，失败只清理本任务
+> 的 `.part`；② `_replace_partial` 仅在源 `.part` 仍存在且目标确认为同名目录时才清理
+> 该目录并重试重命名（保留 N5 同名目录恢复），其余 `OSError`（源消失、目标被锁等）
+> 直接上抛，绝不删除既有正式目标；`_unlink_quietly` 接受 `Path | None`。
+>
+> ② **测试**：新增 `test_concurrent_downloads_never_delete_the_published_installer`
+> （线程事件强制 A 停在替换前、B 完成下载+元数据后 A 恢复；断言 B 的安装包存在、内容
+> 一致、`size=8192`、下次 `_find_ready_package` 复用且无 `.part` 残留）、
+> `test_failed_replace_preserves_an_existing_installer`（普通文件目标替换抛
+> `PermissionError` 时目标内容保持、只清本任务 `.part`）、
+> `test_replace_partial_missing_source_preserves_the_target`（源 `.part` 消失时保留目标）；
+> N5 同名目录用例改为断言无 `*.part` 残留。
+>
+> ③ **文档与门禁**：requirements / test-plan / manual-testing / verification /
+> self-review / plan 同步。零上游文件、R2 清单未变、零登记号、零新增豁免；按
+> DEVELOPMENT §4.1 不触发重签，头部签认字段保持责任人 2026-11-12 本人落盘值。
+
 ## 0. 前置事实
 
 1. **上游检查与本批并存**：上游 `app/update_check.py`（每日一次查 PyPI→GitHub，欢迎页

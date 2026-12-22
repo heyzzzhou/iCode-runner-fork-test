@@ -187,6 +187,42 @@ finding-B 在 Windows wrapper 锚定安装脚本 `throw` 约定、finding-D
       （新增两节处置 + 更正「修订三十三被撤回」编号口径）、self-review
       （32/33/34 自查补记）、plan（本条与上两条）。此前仅 design.md 与 mock
       README，系责任人当轮指示，非漏改。
+- [x] **直接下发原生安装包（design 修订三十六，2026-12-22）**：后端 `artifact.url`
+      不再包 zip，直接为平台安装程序（`.exe`/`.msi`/`.pkg`/`.deb`/`.rpm`）。flow 改为
+      直接安装包后缀 + ≥1024 字节 + 容器 magic 校验，下载后直接返回安装程序；删除
+      `_unpack_installer`、`_safe_member_path` 等解压链路，保留旧 `unpacked/` 清理；
+      `package.json` 移除 `installer` 字段；无文件名兜底按平台带安装包后缀；runner 平台
+      启动逻辑不变。mock 默认 URL 直接返回带平台 magic 的安装程序；六件文档与 mock README
+      同步。门禁：auto_update + mock + logging_coverage 186 passed / 2 skipped；ruff/
+      format、ty 改动路径全绿；零上游、R2 清单未变、零登记号、零新增豁免、不重签。
+- [x] **PR #195 Peer Review B1/B2 修复（design 修订三十七，2026-12-22）**：B1 下载拒绝
+      非 200/206/`Content-Range` 与 `Content-Length` 不符响应并清理临时文件，元数据记录
+      `size`，复用核对长度（缺失/不符删缓存重下）；B2 平台判定改用 `get_platform().os_name`，
+      按平台白名单（Windows `.exe`/`.msi`、macOS `.pkg`、Linux `.deb`/`.rpm`）拒绝跨平台
+      下载与缓存，纠正 URL 后清错缓存重下。补测 206、Content-Length 截短、>1 KiB 截短
+      缓存、无 `size` 旧元数据、跨平台正反与重下成功；文档同步。门禁：auto_update +
+      mock + logging_coverage 197 passed / 2 skipped；ruff/format、ty 三平台全绿；零上游、
+      R2 清单未变、零登记号、零新增豁免、不重签。
+- [x] **PR #195 独立复审 N1/N2 及 N3–N8 处置（design 修订三十八，2026-12-22）**：
+      N1 下载固定 `Accept-Encoding: identity` 并补 MockTransport gzip 协商用例；N2 mock
+      补 `.msi`/`.rpm` 假字节、runner 补 `.msi`/`.rpm` 启动串断言并记录真实关联启动
+      未验证限制；N3/N4/N8 文档勘误与交叉注释；N5 同名目录阻塞清理重试；N6 测试 fake
+      用 `httpx.Headers` 并测小写 `content-range`；N7 测试默认目录改 `tmp_path`。
+      门禁：auto_update + mock + logging_coverage 206 passed / 2 skipped；ruff/format、
+      ty 三平台全绿；零上游、R2 清单未变、零登记号、零新增豁免、不重签。
+- [x] **PR #195 第二轮评审 B3 修复（design 修订三十九，2026-12-22）**：`Content-Length`
+      改用 `response.num_bytes_downloaded` 原始传输字节核对，落盘与元数据 `size` 保持
+      解码后字节；保留 `Accept-Encoding: identity` 作为非正确性前提的请求偏好。新增
+      `test_complete_streamed_installer_is_ready_and_reused`（`httpx.ByteStream` +
+      `MockTransport`，identity/gzip 参数化，验证就绪、内容一致、`size=8192`、二次复用）；
+      N1 用例改用 `ByteStream`。门禁：auto_update + mock + logging_coverage 208 passed /
+      2 skipped；ruff/format、ty 三平台全绿；零上游、R2 清单未变、零登记号、零新增豁免、不重签。
+- [x] **PR #195 第三轮评审 B4 修复（design 修订四十，2026-12-22）**：下载改用
+      `tempfile.mkstemp` 同目录私有 `.part`，失败只清本任务临时文件；`_replace_partial`
+      仅在同名目录阻塞时清理并重试，其余替换失败保留既有目标并上抛。补并发交错、一般
+      替换失败、源临时文件消失三类用例；N5 同名目录保留。门禁：auto_update + mock +
+      logging_coverage 211 passed / 2 skipped；ruff/format、ty 三平台全绿；零上游、
+      R2 清单未变、零登记号、零新增豁免、不重签。
 
 ## 挂起与备忘
 
@@ -206,7 +242,9 @@ finding-B 在 Windows wrapper 锚定安装脚本 `throw` 约定、finding-D
   > 2026-12-03 补记（修订二十一）：该行已被取代——`artifact.url` 现在是
   > 更新的**唯一安装路径**（下载 → 本地包安装），镜像脚本通道整体退役；
   > 2026-12-07 补记（修订三十四）：包形态改为"所有平台统一 zip，安装程序在
-  > 包内"，客户端解压后启动安装程序。
+  > 包内"，客户端解压后启动安装程序；
+  > 2026-12-22 补记（修订三十六）：包形态改为直接下发原生安装包，不再有 zip
+  > 解压步骤，上文修订三十四的 zip 口径已被取代。
 - 会话 id 公共访问通道实施时核对（design §9 假设 2），不可得则 relaunch 降级不带 `-s`。
   **〔已退役 2026-12-07（修订 33）〕** relaunch 与会话恢复整体取消，该核对项作废
   （原重复行已删）。

@@ -445,3 +445,88 @@ AI 的自查结论不是签认；签认前 block 条目必须全数闭环。
 > 门禁 2026-12-09（修订三十五⑭ 后复跑，macOS）：auto_update + mock + logging_coverage
 > **223 passed, 4 skipped**（新增的两条 Windows-only 用例在 macOS 上跳过）；ruff check /
 > format 全绿、ty 三平台全绿。
+>
+> 2026-12-22 修订三十六补记（直接下发原生安装包、移除 zip 解压；记录档追加，R10 不触发重签）：
+> 自查要点——
+> - **零上游文件、R2 清单未变、零登记号、零新增豁免**：改动限于
+>   `app/aixcoding/update/`、`aixcoding/mock/update/`、本批测试与文档；
+> - **直接安装包校验**：按后缀匹配容器 magic，拒绝旧 zip/tar.gz 与 `aixcoding-cli.exe`；
+>   校验在 `.part` → 正式名替换之后，失败必删文件；
+> - **残留清理**：`_drop_cached_package` 继续删除旧版本 `unpacked/` 目录，旧 zip 缓存
+>   因验证失败被淘汰；`package.json` 只记录 `package`，移除 `installer` 字段；
+> - **平台面不变**：runner 的 macOS `open` / Linux `xdg-open` / Windows
+>   `Start-Process`、等待父进程退出、启动握手与中文文案保持原逻辑；
+> - **文档链**：requirements / test-plan / manual-testing / verification / self-review /
+>   plan 与本修订同步；mock README 同步；
+> 门禁 2026-12-22：auto_update + mock + logging_coverage **186 passed, 2 skipped**；
+> ruff check/format、ty 目标路径全绿；完整定制套件 1833 passed / 49 skipped /
+> 6 failed（仅本机缺 `sha256sum` 的 telemetry 用例，与本批无关）。
+>
+> 2026-12-22（修订三十七）PR #195 Peer Review B1/B2 修复补记（记录档追加，R10 不触发
+> 重签）：
+> - **B1（confirm blocker）**：部分响应（HTTP 206/`Content-Range`、`Content-Length` 不符）
+>   原可写入并被登记；缓存截短后长度不核对，>1 KiB 且头有效仍被复用。修复：下载拒绝
+>   部分/截短响应并清理 `.part`；元数据记录实际落盘 `size`；复用 `_cache_problem` 核对
+>   `size`（缺失或不等删包、元数据与遗留 `unpacked/` 后重下）。补测 206、截短正文、
+>   >1 KiB 截短缓存、无 `size` 旧元数据与重下成功。
+> - **B2（confirm blocker）**：后缀白名单为全平台并集，Windows 可接受并复用 Linux
+>   `.deb`（manifest 缺 `artifact.platform`）。修复：平台判定改用 `get_platform().os_name`；
+>   集中维护每平台允许后缀与兜底后缀；下载校验与缓存复用共用当前平台白名单（未知平台
+>   fail closed）。补测平台参数化正反、跨平台下载/缓存拒绝与 Windows 纠正 URL 后清错
+>   缓存重下。
+> - **文档链**：design 修订三十七；requirements / test-plan / manual-testing /
+>   verification / self-review / plan 同步；mock 与 runner 无需改动。
+> - **门禁**：auto_update + mock + logging_coverage **197 passed, 2 skipped**；ruff
+>   check/format、ty 三平台（darwin/linux/win32）全绿；零上游文件、R2 清单未变、零
+>   登记号、零新增豁免、不重签。
+>
+> 2026-12-22（修订三十八）PR #195 独立复审 N1/N2 及 N3–N8 处置补记（记录档追加，R10
+> 不触发重签）：
+> - **评审 AI 标识**：评审 AI：CodeBuddy / GLM5.3；开发 AI：Deepseek-V4.1-Flash。
+>   头部 Deepseek-V4-Pro 为 2026-11-12 首轮双 AI 自审的评审 AI，不变。
+> - **N1（blocker）**：下载固定 `Accept-Encoding: identity`，避免 httpx 解码后字节与
+>   编码态 `Content-Length` 比较在 gzip 协商下永久误拒；新增 `httpx.MockTransport`
+>   gzip 协商用例；澄清 `Content-Length` 防护边界。
+> - **N2（major）**：mock 补 `.msi`/`.rpm` 假字节；runner 补 `.msi` `Start-Process` 与
+>   `.rpm` `xdg-open` 断言；real shell-association 启动列为已知限制。
+> - **N3/N4/N8 勘误**：三十六② 常量名/键名与 `_UNPACKED_DIR_NAME` 改名为
+>   `_LEGACY_UNPACKED_DIR_NAME` 已澄清；未知平台主闸门归因 `client._PLATFORMS`，flow
+>   空集仅为防御；移除 `sys.platform` 仅指 flow（runner/client 保留）并补交叉注释。
+> - **N5/N6/N7**：同名目录阻塞清理后重试；测试 fake `httpx.Headers` 与小写
+>   `content-range`；autouse 默认目录改 `tmp_path`。
+> - **门禁**：auto_update + mock + logging_coverage **206 passed, 2 skipped**；ruff/
+>   format、ty 三平台全绿；零上游文件、R2 清单未变、零登记号、零新增豁免、不重签。
+>
+> 2026-12-22（修订三十九）PR #195 第二轮评审 B3 修复补记（记录档追加，R10 不触发重签）：
+> - **B3（confirm blocker）**：`Accept-Encoding: identity` 不能约束不遵守协商的网关；
+>   完整 gzip 200 时解码后 `written` 与编码态 `Content-Length` 不一致会永久误拒。修复：
+>   传输长度用 `response.num_bytes_downloaded`（原始传输字节）核对；落盘内容与元数据
+>   `size` 仍取解码后实际写入字节；identity 请求头保留为偏好而非正确性前提。
+> - **测试**：新增 `test_complete_streamed_installer_is_ready_and_reused`
+>   （`httpx.ByteStream` + `MockTransport`，identity/gzip 参数化，覆盖首次就绪/内容一致/
+>   `size=8192`/二次复用不再请求）；N1 协商用例改用 `ByteStream`，与真实 HTTPX 计数语义一致。
+> - **评审 AI 标识**：评审 AI：CodeBuddy / GLM5.3；开发 AI：Deepseek-V4.1-Flash；
+>   头部 Deepseek-V4-Pro 为 2026-11-12 首轮双 AI 自审的评审 AI，不变。
+> - **门禁**：auto_update + mock + logging_coverage **208 passed, 2 skipped**；ruff/
+>   format、ty 三平台全绿；零上游文件、R2 清单未变、零登记号、零新增豁免、不重签。
+>
+> 2026-12-22（修订四十）PR #195 第三轮评审 B4 修复补记（记录档追加，R10 不触发重签）：
+> - **B4（confirm blocker）**：修订三十八 `_replace_partial` 对一般 `OSError` 分支
+>   无条件 `_unlink_quietly(target)`；两实例共享 `name.part` 时 A 的源文件被 B 替换
+>   后消失，A 恢复替换失败会删除 B 已发布的正式安装包，B 确认后路径失效。修复：
+>   每次下载用 `tempfile.mkstemp` 私有 `.part`（失败仅清本任务）；`_replace_partial`
+>   仅在同名目录阻塞且源仍存在时清理重试，其余异常上抛并保留既有目标。
+> - **测试**：新增并发交错（线程事件）、一般替换失败（`PermissionError` 保留目标）、
+>   源临时文件消失保留目标 3 个用例；N5 同名目录用例保留。
+> - **评审 AI 标识**：评审 AI：CodeBuddy / GLM5.3；开发 AI：Deepseek-V4.1-Flash；
+>   头部 Deepseek-V4-Pro 为 2026-11-12 首轮双 AI 自审的评审 AI，不变。
+> - **门禁**：auto_update + mock + logging_coverage **211 passed, 2 skipped**；ruff/
+>   format、ty 三平台全绿；零上游文件、R2 清单未变、零登记号、零新增豁免、不重签。
+>
+> 2026-12-22（评审四，Approve，基线 `ee679c75`）补记：第四轮独立复审确认 N1/N2/
+> N3/N4/N5/N6/N7/B3 全部闭环，结论 Approve；提出 5 项不阻塞 nit。处置：nit 1–4 已
+> 在本工作区同步——`manual-testing.md` 修订 38 补勘误指向修订 39 真正修复、N1 用例
+> docstring 改三十九口径、`_fake_download` docstring 注明仅模拟 identity 且
+> `num_bytes_downloaded` 恒等解码长度、`_replace_partial` docstring 补 URL basename
+> 为 `unpacked` 时的旧版残留目录说明；nit 5 已按责任人提供的标识填实——评审 AI：
+> CodeBuddy / GLM5.3；开发 AI：Deepseek-V4.1-Flash。
