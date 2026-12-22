@@ -63,6 +63,10 @@
 - [x] 责任人在本机终端复验界面（test-plan 手工验证步骤 4、5），主题无变化
 - [x] 上游 CI macOS 分片已重跑至绿（PR checks 0 failing）
 - [x] 本轮评审修复与文档收尾已提交并推送 PR 168（git 写操作由责任人执行/授权）
+- [x] 责任人反馈 hv_engagement 提交值写反：弹窗 `_engagement` 语义反转为「执行操作类」所占
+  百分比，5 处测试断言同步，requirements.md A10 表述更正（2026-12-22）；本批次
+  evaluation + mock 共 98 个用例通过，ruff、三平台类型检查、check_docs --closure 通过，
+  design.md 无需重签
 
 ## 挂起与备忘
 

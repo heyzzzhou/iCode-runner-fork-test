@@ -567,6 +567,32 @@ mock 日志：evaluation accepted: satisfaction=9 efficiency=8 engagement=52
 - 局限：开发 AI 只能检查渲染文本和控件颜色，实际观感需责任人在本机终端确认；原设计中的
   「编码、执行等」「评审、分析等」说明文案在这版实现中省略，如需要可在后续补回（需要再腾出 2 行）。
 
+## 2026-12-22 hv_engagement 提交值写反（已修复）
+
+- 责任人反馈：执行操作类的提交字段是 `hv_engagement`，当前写反了。
+- 根因：弹窗 `_share_changed` 把 `_engagement` 维护为「审查判断类」所占百分比（编辑执行操作类
+  时存其补数），提交时 `hv_engagement=self._engagement` 直接带出，于是请求体 `hvEngagement`
+  实际承载的是审查判断类的占比。
+- 修复：`_engagement` 改为持有「执行操作类」所占百分比（编辑审查判断类时存其补数），提交时
+  `hv_engagement` 即执行操作类；字段注释同步更正。requirements.md A10 原写的「提交值为
+  『审查判断类』所占百分比」按责任人修订惯例更正为「执行操作类」并注明对应 `hvEngagement`
+  字段；design.md 正文未绑定字段含义，无需重签。
+- 测试：`test_evaluation_dialog.py` 同步 5 处断言期望值（执行操作类填 60 时 `hv_engagement`
+  为 60 而非 40 等），提交用例断言 `EvaluationAnswers(7, 8, 49, …)`。
+- 复验（本机）：
+
+  ```
+  $ .venv/bin/python -m pytest aixcoding/tests/evaluation aixcoding/tests/mock/test_evaluation_server.py -q --basetemp=/tmp/pytest-eval-engagement
+  98 passed in 6.86s
+  $ .venv/bin/ruff check / ruff format --check（dialog.py、test_evaluation_dialog.py）  → 通过
+  $ .venv/bin/python -m ty check --error-on-warning --python-platform <darwin|linux|win32> … → 三个平台均通过
+  $ .venv/bin/python aixcoding/tools/check_docs.py --closure
+  check_docs: OK
+  ```
+
+- 说明：`gen_customizations.py --strict` 报出 7 个 `.github/workflows/cd.yml` marker 未登记的
+  存量错误（非 cd.yml 的报错为 0），与本次改动无关，另行处理。
+
 ## 2026-12-09 提交成功后按钮仍显示「提交中…」（已修复）
 
 - 责任人反馈：截图中「提交成功，感谢您的反馈！」出现时，提交按钮仍显示「提交中…」，看起来像
