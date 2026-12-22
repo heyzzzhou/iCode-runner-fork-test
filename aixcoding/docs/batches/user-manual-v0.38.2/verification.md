@@ -100,6 +100,15 @@ check_links.py（6 个改动文件 + 桌面定稿）结论: PASS
 tests/foundation/test_documentation.py  11 passed
 ```
 
+## 2026-12-22 第四轮增量复审处置后复验（Codex Request changes：P1/P2/界面差异）
+
+```
+$ python check_links.py <getting-started zh/en>          结论: PASS（遇阻句新增 [构建信息查询] 链接在位）
+$ uv run python aixcoding/tools/check_docs.py --closure  check_docs: OK
+（桌面定稿重出：150 页，安装章含图形向导+异常安全处理+uname -m 架构提示；旧版备份 %TEMP%/before-0.38.2-install-restore.pdf）
+（独立验证 Codex：closure OK / strict 0 error / test_documentation 11 passed / 双语四条异常路径断言通过）
+```
+
 ## 2026-12-22 PR #191 基线复验（独立评审 AI Codex + 开发 AI 复跑）
 
 评审 Codex 独立复跑（从本地精确基线 023d5b6b 导出独立目录还原，未切用户分支）：

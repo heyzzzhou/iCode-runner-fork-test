@@ -17,6 +17,8 @@ The CLI ships six installers. Before installing, download the matching one for y
 | macOS (Apple silicon) |
 | macOS (Intel) |
 
+The download page matches the package to your system automatically; to verify manually, run `uname -m` in a terminal — pick the x64 build when it shows `x86_64` and the ARM64 build when it shows `aarch64`.
+
 ### Kylin OS / UnionTech OS
 
 1. Double-click the downloaded `.deb` package to open the installer.
@@ -25,15 +27,15 @@ The CLI ships six installers. Before installing, download the matching one for y
 
 ### Windows
 
-1. Double-click the downloaded installer. If Windows reports that Smart App Control blocked the app because it may be unsafe, turn Smart App Control off first: open Settings → Privacy & security → Windows Security → App & browser control → Smart App Control settings, choose Off, and then run the installer again.
-2. In the setup wizard, choose the installation location and click **Install** to start.
-3. On the final page you can select Run AIxCoding and Create a desktop shortcut, then click Finish to close the installer.
-4. If you did not select Run AIxCoding, open a new terminal.
+1. Double-click the downloaded installer and run it. If the system blocks installation or cannot verify the publisher, stop: check the package signature, or compare its SHA256 digest with one obtained independently from a trusted release channel (see [Build information](../guides/daily-use/build-info.md)); if you cannot verify the source or the installer is still blocked, contact support.
+2. The setup wizard is in English. Follow the prompts and click **Install** to start.
+3. If the wizard offers these options, on the final page you can select Run AIxCoding and Create a desktop shortcut; click Finish to close the installer.
+4. Open a new terminal.
 
 ### macOS
 
 1. Double-click the downloaded `.pkg` package to open the Install AIxCoding-CLI wizard, which walks through the Introduction, Destination Select and Installation Type pages.
-2. If macOS says the package cannot be opened because Apple cannot verify the software, open System Settings → Privacy & Security, allow the package to run under Security, and then open the package again.
+2. If macOS says the package cannot be verified, stop: check the package signature or its SHA256 digest (see [Build information](../guides/daily-use/build-info.md)); if you cannot verify the source or the installer is still blocked, contact support.
 3. On the Installation Type page click Install, and click Close once the installer reports that the installation succeeded.
 
 ### Verify the installation
