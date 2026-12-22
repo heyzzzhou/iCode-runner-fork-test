@@ -6,51 +6,40 @@ Enter `/workspace new <name>` to create a workspace for related folders and conv
 
 ## 1. Install AIxCoding-CLI
 
-AIxCoding-CLI provides prebuilt offline packages for macOS, Linux and Windows. Each package already bundles Python and all runtime dependencies, so you do not need to install Python separately.
+The CLI ships installers for the platforms below. Before installing, download the package that matches your system and processor architecture from the download page `http://aicoding.s.bocsys.cn/#/homeDown/index`:
 
-In the commands below, `<version>` and `<architecture>` are placeholders. Replace them with the actual values from the filename you downloaded.
+| Platform |
+|---|
+| Galaxy Kylin |
+| UnionTech OS |
+| Windows |
+| macOS (Apple silicon) |
+| macOS (Intel) |
 
-### macOS
+### Kylin OS / UnionTech OS
 
-Choose `aixcoding-cli-macos-aarch64-v<version>-offline.tar.gz` for Apple silicon or `aixcoding-cli-macos-x86_64-v<version>-offline.tar.gz` for Intel, then run the following in your download directory:
+To confirm the processor architecture when downloading, run `uname -m` in a terminal: pick the x64 build when it shows `x86_64` and the ARM64 build when it shows `aarch64`.
 
-```bash
-tar xzf aixcoding-cli-macos-<architecture>-v<version>-offline.tar.gz
-chmod +x ./aixcoding-cli
-./aixcoding-cli install
-```
-
-### Linux
-
-Choose `aixcoding-cli-linux-x86_64-v<version>-offline.tar.gz` or `aixcoding-cli-linux-aarch64-v<version>-offline.tar.gz` for your processor, then run the following in your download directory:
-
-```bash
-tar xzf aixcoding-cli-linux-<architecture>-v<version>-offline.tar.gz
-chmod +x ./aixcoding-cli
-./aixcoding-cli install
-```
-
-The Linux x86-64 package requires glibc 2.17 or later, and the ARM64 package requires glibc 2.18 or later. Distributions that provide only musl, such as Alpine Linux, are not supported by the prebuilt packages.
-
-You can also install online. macOS and Linux users can run the same command:
-
-```bash
-curl -fsSL http://aicoding.s.bocsys.cn/aixcoding/file/aixcoding/install.sh | bash
-```
-
-By default the production package is installed; to install a test build, run `curl -fsSL http://aicoding.s.bocsys.cn/aixcoding/file/aixcoding/install.sh | bash -s -- --channel test`.
-
-To install on a machine without network access, copy `install.sh` and the offline package from the download page into the same directory and run `bash install.sh --from ./aixcoding-cli-<architecture>-v<version>-offline.tar.gz` (`.tar.gz` and `.zip` are supported; use `--sha256 <digest>` to verify the package).
+1. Double-click the downloaded `.deb` package to open the installer.
+2. When the installer says that authentication is required to install the package, select your user, enter your password, and click Authorize.
+3. Click Install and wait until it reports that the installation succeeded; if it says the same version is already installed, you can click Reinstall.
 
 ### Windows
 
-In PowerShell, run the following command to install the current Windows x86-64 package from the production channel:
+To confirm the processor type, open Settings → System → About → System type and pick the x64 or ARM64 package accordingly.
 
-```powershell
-irm http://aicoding.s.bocsys.cn/aixcoding/file/aixcoding/install.ps1 | iex
-```
+1. Double-click the downloaded installer and run it. If the system blocks installation or cannot verify the publisher, stop: check the package signature, or compare its SHA256 digest with one obtained independently from a trusted release channel (see [Build information](../guides/daily-use/build-info.md)); if you cannot verify the source or the installer is still blocked, contact support.
+2. The setup wizard is in English. Follow the prompts and click **Install** to start.
+3. If the wizard offers these options, on the final page you can select Run AIxCoding and Create a desktop shortcut; click Finish to close the installer.
+4. Open a new terminal.
 
-To install a test build, run `$env:AIXCODING_CHANNEL='test'` first, then run the command above. The installer attempts to add AIxCoding-CLI to the current user's `PATH`. Open a new terminal after installation.
+### macOS
+
+To confirm the chip type, open About This Mac from the Apple menu and pick the package for Apple silicon or Intel.
+
+1. Double-click the downloaded `.pkg` package to open the Install AIxCoding-CLI wizard, which walks through the Introduction, Destination Select and Installation Type pages.
+2. If macOS says the package cannot be verified, stop: check the package signature or its SHA256 digest (see [Build information](../guides/daily-use/build-info.md)); if you cannot verify the source or the installer is still blocked, contact support.
+3. On the Installation Type page click Install, and click Close once the installer reports that the installation succeeded.
 
 ### Verify the installation
 
@@ -58,40 +47,47 @@ To install a test build, run `$env:AIXCODING_CHANNEL='test'` first, then run the
 aixcoding-cli --version
 ```
 
-The command should print the AIxCoding-CLI version number. On macOS or Linux, if your system cannot find `aixcoding-cli`, add `~/.local/bin` to `PATH` as the installer instructs; if the installer reported that `~/.local/bin/aixcoding-cli` already exists, that command starts another program; use the `chrys` command instead. On Windows, open a new terminal; if the installer reported that updating the user PATH failed, add `%LOCALAPPDATA%\chrys\bin` to your user `PATH` manually.
+The command should print the AIxCoding-CLI version number. The installer configures the command entry automatically.
 
-> **About the start commands**: `aixcoding-cli` is the standard start command for this tool; `aixcoding` (created automatically by the install script) and `chrys` (the historical command name) are fully equivalent to it — typing any of them starts the same program. This guide consistently uses `aixcoding-cli`.
+- Kylin OS / UnionTech OS (Linux): the program is installed to `/opt/aixcoding-cli`; open a new terminal and the `aixcoding-cli` command is ready to use.
+- Windows: open a new terminal after installation; if the installer reported that updating the user PATH failed, add `%LOCALAPPDATA%\chrys\bin` to your user `PATH` manually.
+- macOS: the program is installed to `/usr/local/lib/aixcoding-cli`; open a new terminal and the `aixcoding-cli` command is ready to use.
+
+On Kylin OS / UnionTech OS or macOS, if the version shown does not match the one you just installed, an old installation's command is most likely still in `~/.local/bin`: run `command -v aixcoding-cli` first to confirm the path actually being hit and check which old command it is before deleting — verify with `/usr/bin/aixcoding-cli --version` (Kylin OS / UnionTech OS) or `/usr/local/bin/aixcoding-cli --version` (macOS) to compare versions.
+
+> **Start instructions**: after installation, start AIxCoding-CLI from a terminal with the `aixcoding-cli` command; you can also open it from the Start menu (Windows), the Applications folder (macOS) or the app menu (Kylin OS / UnionTech OS).
 
 ### Uninstall AIxCoding-CLI
 
-Run:
+Uninstall by install method:
 
-```shell
-aixcoding-cli uninstall
-```
+- Windows: open Settings → Apps → Installed apps (Apps & features on Windows 10), find AIxCoding CLI and uninstall it, like any regular Windows program.
+- Kylin OS / UnionTech OS (Linux): run `sudo apt remove aixcoding-cli`.
+- macOS: delete AIxCoding-CLI from Applications, then delete the `/usr/local/lib/aixcoding-cli` folder and the `aixcoding-cli` and `aixcoding` command files in `/usr/local/bin`; the last two deletions require administrator permission.
 
-If you installed an offline package, the command lists what it will remove: the `aixcoding-cli` and `chrys` commands and the files the package unpacked. It removes them once you confirm. On Windows, it also removes AIxCoding-CLI from your user `PATH`, and the last files go a moment after the command exits. The package you downloaded stays where you saved it.
+Do not use the `aixcoding-cli uninstall` command for any of these three installs: on Kylin OS / UnionTech OS and macOS it does not remove the files the package wrote to system directories, and on Windows it leaves the entry in Installed apps and the Start-menu shortcut behind.
 
-AIxCoding-CLI keeps its data in `~/.chrys` (`%APPDATA%\chrys` on Windows): your settings, API keys, model profiles, agents, skills, sessions and more. Uninstalling keeps this folder. To delete it and everything in it as well, run `aixcoding-cli uninstall --purge`; if you save sessions in another folder, the `sessions` folder there is deleted too. Add `--yes` to skip the confirmation.
+AIxCoding-CLI keeps its data in `~/.chrys` (`%APPDATA%\chrys` on Windows): your settings, API keys, model profiles, agents, skills, sessions and more. Uninstalling keeps this folder; delete it manually if you want to remove everything in it as well.
 
 ## 2. Start AIxCoding-CLI in a working directory
 
-Start this tutorial in a project managed with Git or one that you can safely restore. Before asking an agent to modify files, save any unsaved content and record existing changes with a Git commit. This lets you distinguish the agent's changes and restore the previous state if needed.
+Open a terminal (PowerShell on Windows) and enter the `aixcoding-cli` command to start AIxCoding-CLI.
 
-In a terminal, go to the working directory and start AIxCoding-CLI:
+To start it in a specific working directory, first go to that directory (replace `<working-directory>` with the actual path of your working directory):
 
 ```shell
 cd <working-directory>
+```
+
+then enter the start command:
+
+```shell
 aixcoding-cli
 ```
 
-Replace `<working-directory>` with the actual path to your project. To switch directories after startup, see [Working directory](../guides/daily-use/workspaces.md).
+To switch directories after startup, enter `/chdir`; see [Working directory](../guides/daily-use/workspaces.md) for details.
 
 AIxCoding-CLI first prints `Starting AIxCoding-CLI...` and shows a loading screen while it gets ready. When the main screen appears, it keeps showing that it is loading until the agent is ready.
-
-While an agent runs, the status bar above the input shows elapsed time, tool calls and, while text is arriving, its speed. Long runs include hours and days, for example `1d 4h 20m 50s`. Tool cards, background tasks, CLI progress, and the F12 timing dashboard also support days; compact displays keep only the largest time units.
-
-Once the agent answers, the answer's header shows how long the whole turn took, for example `Code Agent - 02:04 (6m 5s)`: from when you sent your message, or clicked **Continue** or **Retry**, to the answer, including the time the agent waited for your approval or reply. A message you send while the agent works doesn't restart it. It shows the same when you reopen the session.
 
 ## 3. Use agents
 

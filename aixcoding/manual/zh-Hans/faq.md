@@ -44,8 +44,8 @@ del "%LOCALAPPDATA%\Microsoft\WindowsApps\python3.exe"
 
 ## 3. 提示找不到 aixcoding-cli 命令
 
-安装完成后需要打开一个新终端，让 PATH 生效。如仍找不到：
+安装完成后需要打开一个新的终端。如果仍找不到 `aixcoding-cli` 命令：
 
-- macOS / Linux：按安装器提示将 `~/.local/bin` 加入 `PATH`；
-- Windows：将 `%LOCALAPPDATA%\chrys\bin` 加入用户 `PATH`；
-- 也可以使用等价命令 `aixcoding` 或 `chrys` 启动。
+- Windows：将 `%LOCALAPPDATA%\chrys\bin` 加入用户 `PATH`，打开新的终端；
+- 银河麒麟 / 统信（Linux）：直接使用 `/usr/bin/aixcoding-cli`（程序安装在 `/opt/aixcoding-cli`）；
+- macOS：直接使用 `/usr/local/bin/aixcoding-cli`（程序安装在 `/usr/local/lib/aixcoding-cli`）。
