@@ -141,7 +141,7 @@ jobs:
 
   test_macos:
     name: Unix shard (${{ matrix.label }})
-    runs-on: macos-latest
+    runs-on: macos-15-xlarge
     strategy:
       fail-fast: false
       matrix:
@@ -456,7 +456,7 @@ jobs:
         include:
           # macOS builds one dependency from source during the install.
           - label: macos
-            os: macos-latest
+            os: macos-15-xlarge
           - label: windows
             os: windows-latest
     steps:
