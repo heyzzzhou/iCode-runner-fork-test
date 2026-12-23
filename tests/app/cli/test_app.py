@@ -602,7 +602,7 @@ def test_released_wheels_are_installed_and_run_as_pypi_users_get_them() -> None:
 
     install = ci_jobs["wheel_install"]
     assert install["needs"] == "build"
-    assert {row["os"] for row in install["strategy"]["matrix"]["include"]} == {"macos-latest", "windows-latest"}
+    assert {row["os"] for row in install["strategy"]["matrix"]["include"]} == {"macos-15-xlarge", "windows-latest"}
     assert "python scripts/check_wheel.py dist/icode_tui-*.whl" in commands(install)
 
 
